@@ -1,0 +1,25 @@
+test_that("item preparation preserves ordinal levels, missingness and row indices", {
+  y <- data.frame(binary = c(FALSE, NA, TRUE), severity = ordered(c("low", NA, "mid"),
+                  levels = c("low", "mid", "high")))
+  expect_message(prepared <- prepare_items(y), "Dropped 1")
+  expect_identical(prepared$categories, c(binary = 2L, severity = 3L))
+  expect_identical(prepared$rows, c(1L, 3L))
+  expect_equal(unname(prepared$y), matrix(c(0L, 1L, 0L, 1L), 2))
+  x <- matrix(c(0, 1, NA, 0), 2)
+  expect_equal(colnames(prepare_items(x)$y), c("item1", "item2"))
+  expect_true(is.na(prepare_items(x)$y[1, 2]))
+  expect_error(prepare_items(data.frame(a = 0, b = NA)), "no observed")
+  expect_error(prepare_items(data.frame(a = 0, b = factor("high"))), "factor")
+  expect_error(prepare_items(data.frame(a = 0, b = 0.5)), "codes")
+  expect_error(prepare_items(matrix(0, 2, 2, dimnames = list(NULL, c("a","a")))), "unique")
+})
+
+test_that("invalid model settings fail before sampling", {
+  x <- matrix(0:1, 2, 3)
+  for (sd in c(0, -0.1, 1, Inf, NA)) expect_error(dep_approx(sd), "correlation_sd")
+  expect_error(dep_approx(structure = "class_specific"), "shared")
+  expect_error(blca(x, k = 0), "k must")
+  expect_error(blca(x, k = 3), "retained rows")
+  expect_error(blca(x, k = 1, iter = 1, thin = 2), "retain")
+  expect_error(blca(x, k = 1, dependence = "pairs"), "dep_approx")
+})

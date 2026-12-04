@@ -2,9 +2,67 @@
 
 **Bayesian latent class analysis with within-class dependence, for binary and ordinal items, in R.**
 
-> **Status: idea and design only.** There is no working package yet. This repository
-> records what the package is for, how the model is meant to work, and how it will be
-> validated. The design is in [`docs/design.md`](docs/design.md).
+**Development version.** `blca()` fits the shared-correlation probit model explored in
+the ENCORE syndemics analysis and a matched strict-independence baseline. It accepts
+binary and three-category ordinal items with missing responses. The final ENCORE
+analysis used a selected-pair log-linear model. That model is on the package roadmap.
+
+## Fit the same items under both assumptions
+
+From the repository root, install the dependencies and the package.
+
+```sh
+Rscript -e 'install.packages(c("clue", "posterior", "truncnorm", "withr"), repos = "https://cloud.r-project.org")'
+R CMD INSTALL .
+```
+
+```r
+library(blcadep)
+
+# Synthetic participants in two classes. The first two items share residual variation.
+set.seed(204)
+n <- 300
+z <- sample.int(2, n, replace = TRUE, prob = c(0.65, 0.35))
+mu <- rbind(c(-1, -1, -1,  1, -0.8), c(1, 1, 1, -1, 0.8))
+R <- diag(5)
+R[1, 2] <- R[2, 1] <- 0.4
+latent <- mu[z, ] + matrix(rnorm(n * 5), n) %*% chol(R)
+y <- 1L * (latent > 0)
+y[, 5] <- y[, 5] + (latent[, 5] > 0.8)
+y[1:10, 3] <- NA_integer_
+colnames(y) <- paste0("item", 1:5)
+
+strict <- blca(y, k = 2, seed = 8)
+approx <- blca(y, k = 2, dependence = dep_approx(correlation_sd = 0.10), seed = 8)
+
+summary(strict)$shares
+s <- summary(approx)
+s$shares
+s$profiles                        # P(response >= category | class)
+subset(s$correlations, item1 == "item1" & item2 == "item2")
+head(class_probs(approx))          # aligned membership draws averaged per participant
+```
+
+`correlation_sd` sets the marginal prior SD for each correlation between latent
+item responses within a class. A smaller value pulls correlations closer to zero.
+Both fits have identical priors on class shares, latent means, and ordinal thresholds.
+For a sensitivity check, repeat the approximate fit at SDs such as 0.02 and 0.05
+and compare profiles and shares alongside R-hat and effective sample sizes. Each
+fit orders its aligned classes by average share, so use profiles to match classes
+across fits if the share ordering changes.
+
+`NA` leaves a latent response unconstrained. Rows missing every item are dropped,
+with original row positions in `fit$rows`. Numeric items use codes 0/1 or 0/1/2.
+An ordered factor with three declared levels preserves an unobserved top category.
+
+## Development checks
+
+From the repository root, `testthat::test_local()` runs the unit tests, including
+an analytic one-class posterior check and a prior-only check of the correlation
+sampler. After installation, `Rscript --vanilla tools/check-recovery.R` fits a
+two-class synthetic example with a known residual correlation, an ordinal item,
+and missing responses. Simulation-based calibration and external software
+comparisons are planned in the [design note](docs/design.md).
 
 ## What it is
 
@@ -15,20 +73,17 @@ the latent classes, stay associated after conditioning on class. When the model 
 allowed to represent that leftover association, it tends to add classes or bend the
 class profiles to absorb it.
 
-blcadep will fit Bayesian LCA by Markov chain Monte Carlo (MCMC) with three ways of
-handling within-class dependence:
+The design covers three ways of handling within-class dependence by Markov chain
+Monte Carlo (MCMC).
 
 | Mode | What it does | When to use it |
 |---|---|---|
-| `independence` | Standard Bayesian LCA (local independence). | Baseline; every analysis should fit it. |
-| `pairs` | Chosen item pairs keep a within-class association (a pairwise log odds ratio); every other pair stays independent. | You know, or have tested, which pairs are locally dependent. |
+| `independence` | Strict local independence, currently using the matched probit model. | Baseline for the correlation sensitivity check. |
+| `pairs` (planned) | Chosen pairs have direct log-linear interaction terms. | You know, or have tested, which pairs are locally dependent. |
 | `approximate` | Every pair gets a residual correlation with a small-variance prior centred on zero ("approximate local independence", after Asparouhov and Muthén, 2011). | You want to relax independence everywhere a little, without choosing pairs. |
 
-It will handle binary and ordinal items, treat missing item responses as missing at
-random (summed over in the likelihood, never imputed), align class labels across draws
-and chains, and report the diagnostics a methods reviewer will ask for: convergence,
-posterior predictive checks of every pairwise association, and the widely applicable
-information criterion (WAIC).
+Posterior predictive checks of pairwise associations and the widely applicable
+information criterion (WAIC) are planned additions.
 
 ## Why
 
@@ -44,7 +99,10 @@ information criterion (WAIC).
   cohort analyses (paper in preparation), plus an exploratory sampler for the approximate
   independence model. Both have synthetic-data checks.
 
-## Planned interface (sketch, will change)
+## Full interface proposed in the design note
+
+The sketch below includes planned functions and arguments. The example above
+uses the current exported interface.
 
 ```r
 library(blcadep)
@@ -103,7 +161,7 @@ Not open for contributions yet. Issues with design comments are welcome.
 
 ## References
 
-- Asparouhov T, Muthén B. Using Bayesian priors for more flexible latent class analysis.
+- Asparouhov T, Muthén B. [Using Bayesian priors for more flexible latent class analysis](https://www.statmodel.com/download/BayesLCA%20-%20official%20version.pdf).
   In: *Proceedings of the Joint Statistical Meeting*, Section on Government Statistics.
   2011:4979–4993.
 - Beath KJ. randomLCA: an R package for latent class with random effects analysis.

@@ -1,6 +1,15 @@
 # blcadep design note
 
-Draft, December 3, 2026. Status: idea; nothing here is implemented as a package yet.
+Original design, December 3, 2026. The sections below describe the intended package.
+
+The first development version implements the shared residual correlation sampler
+for binary and three-category ordinal items. Its strict comparison fixes the
+correlation matrix to the identity in the same probit model, retaining the shared
+ordinal thresholds. The unrestricted categorical model in §2.1 and the selected-pair
+sampler in §2.2 are future work. The current sampler initializes each chain from
+a multi-start independence EM fit and draws each free ordinal threshold from its uniform
+full conditional given the latent responses. The [README](../README.md) shows the
+working API and synthetic checks.
 
 This note describes the model, the two ways of relaxing local independence, priors,
 ordinal items, missing data, label switching, diagnostics, the validation plan and the open
