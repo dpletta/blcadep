@@ -1,0 +1,193 @@
+# Programmatically build docs/validation-results.md from saved simulation CSV outputs
+# Run with: Rscript --vanilla tools/simulations/build-report.R
+
+res_dir <- "tools/simulations/results"
+a1 <- utils::read.csv(file.path(res_dir, "stage-a-prior.csv"), stringsAsFactors = FALSE)
+a2 <- utils::read.csv(file.path(res_dir, "stage-a-sbc.csv"), stringsAsFactors = FALSE)
+d_ext <- utils::read.csv(file.path(res_dir, "stage-d-external.csv"), stringsAsFactors = FALSE)
+full_b_path <- file.path(res_dir, "stage-b-full-summary.csv")
+pilot_b_path <- file.path(res_dir, "stage-b-pilot-summary.csv")
+b_is_full <- file.exists(full_b_path)
+b_sum <- utils::read.csv(if (b_is_full) full_b_path else pilot_b_path, stringsAsFactors = FALSE)
+if (!"converged_core" %in% names(b_sum)) b_sum$converged_core <- NA_real_
+c_sum <- utils::read.csv(file.path(res_dir, "stage-c-summary.csv"), stringsAsFactors = FALSE)
+
+fmt <- function(x, digits = 3L) {
+  ifelse(is.na(x), "—", formatC(x, format = "f", digits = digits))
+}
+
+md_table <- function(df) {
+  hdr <- paste("|", paste(names(df), collapse = " | "), "|")
+  sep <- paste("|", paste(rep("---", ncol(df)), collapse = " | "), "|")
+  rows <- apply(df, 1L, function(r) paste("|", paste(r, collapse = " | "), "|"))
+  c(hdr, sep, rows)
+}
+
+lines <- c(
+  "# `blcadep` Formal Verification & Simulation Validation Results",
+  "",
+  "Generated programmatically by `tools/simulations/build-report.R` from saved simulation CSV outputs.",
+  "",
+  "## 1. Formal Verification Summary (Lean 4 + Mathlib4)",
+  "",
+  "All core mathematical identities underlying `blcadep` are machine-checked under `formal/` (`leanprover/lean4:v4.36.0` and Mathlib4 `v4.36.0`) with zero `sorry`s and only standard Lean foundational axioms (`propext`, `Classical.choice`, `Quot.sound`):",
+  "",
+  "- **`BlcadepFormal/Thresholds.lean`**: Binary and 3-category interval partitions of $\\mathbb{R}$; concrete standard-normal `ProbitCDF` instance; `1 - Phi(c - mu) = Phi(mu - c)`; valid ordinal category probabilities; standard-normal pushforward equivalence with `BayesLCA`'s `Beta(1,1)` prior; exact EM initialization inversion (`q0 - q2 > 0`); scale invariance of truncation constraints; and bounded uniform full-conditional support and non-emptiness for ordinal thresholds.",
+  "- **`BlcadepFormal/GaussianConditionals.lean`**: Positive precision diagonals; cancellation of `e_j` in single-site latent conditionals and square completion; class log-weight factorization and log-sum-exp shift invariance; positive definiteness of `n_h Q + I` (including `n_h = 0`); posterior mean square completion; and upper-Cholesky solve/covariance identities.",
+  "- **`BlcadepFormal/CorrelationPrior.lean`**: Inverse-Wishart propriety (`df = p - 2 + 1/s_r^2 > p - 1`); 2x2 Bartlett inverse correlation formula; and Fundamental Theorem of Calculus proof of marginal density normalization (`1`), zero mean (`0`), and exact variance (`1 / (df - p + 2) = s_r^2`).",
+  "- **`BlcadepFormal/ParameterExpansion.lean`**: Positive definiteness, diagonal, `cov2cor`, determinant, and inverse trace of `Sigma = D R D`; Jacobian product `2^p * prod d_j^p`; `Gamma(df/2, 1)` scale transformation; scaled residual invariance; proposal cancellation and exact MH log-ratio; pointwise detailed balance on `{tau_j < threshold_max}`; and stationary derivative at `ratio = 1`.",
+  "- **`BlcadepFormal/LabelAlignment.lean`**: LSAP squared Euclidean cost identity and simultaneous relabeling invariance of per-participant parameters and complete-data log-likelihood.",
+  "",
+  "## 2. Stage A: Prior Reproduction & Simulation-Based Calibration",
+  "",
+  "### A1. Prior-Only Sampler Reproduction ($p = 5$, $K = 2$, 4 chains $\\times$ 5,000 iter, thin = 2)",
+  ""
+)
+
+a1_tbl <- data.frame(
+  correlation_sd = fmt(a1$correlation_sd, 2L),
+  prior_df = fmt(a1$prior_df, 2L),
+  corr_mean = fmt(a1$corr_mean_pooled, 4L),
+  corr_sd = fmt(a1$corr_sd_pooled, 4L),
+  sd_err = fmt(a1$corr_sd_err, 4L),
+  corr_ks_p = fmt(a1$corr_pair12_ks_p, 3L),
+  mu_prob_mean = fmt(a1$probit_mu_mean, 3L),
+  thresh_mean = fmt(a1$thresh_mean, 3L),
+  mh_accept = fmt(a1$mh_accept, 3L),
+  stringsAsFactors = FALSE
+)
+lines <- c(lines, md_table(a1_tbl), "")
+
+a2_arms <- split(a2, a2$arm)
+lines <- c(
+  lines,
+  "### A2. Simulation-Based Calibration ($M = 256$ prior-predictive datasets, $L = 63$ retained draws)",
+  ""
+)
+a2_summary <- do.call(rbind, lapply(names(a2_arms), function(nm) {
+  sub <- a2_arms[[nm]]
+  data.frame(
+    arm = nm,
+    n_params = nrow(sub),
+    min_chisq_p = fmt(min(sub$chisq_p), 4L),
+    min_chisq_fdr_p = fmt(min(sub$chisq_p_fdr), 4L),
+    max_ecdf_dev = fmt(max(sub$max_ecdf_dev), 4L),
+    ks_99_crit = fmt(sub$approx_ks_d_crit_99[1L], 4L),
+    mean_mh_accept = fmt(mean(sub$mh_accept_mean), 3L),
+    stringsAsFactors = FALSE
+  )
+}))
+lines <- c(lines, md_table(a2_summary), "",
+  "## 3. Stage D: External Software Agreement (`BayesLCA` & `poLCA`)",
+  ""
+)
+d_tbl <- data.frame(
+  comparator = d_ext$comparator,
+  k = d_ext$k,
+  share_mad = fmt(d_ext$share_mad, 4L),
+  share_max_diff = fmt(d_ext$share_max_diff, 4L),
+  share_sd_max_diff = fmt(d_ext$share_sd_max_diff, 4L),
+  prob_mad = fmt(d_ext$prob_mad, 4L),
+  prob_max_diff = fmt(d_ext$prob_max_diff, 4L),
+  ord_p2_mad = fmt(d_ext$ord_p2_mad, 4L),
+  modal_ari = fmt(d_ext$modal_ari_between, 4L),
+  stringsAsFactors = FALSE
+)
+lines <- c(lines, md_table(d_tbl), "")
+
+b_title <- if (b_is_full) {
+  "## 4. Stage B: Factorial Parameter Recovery ($R_{\\text{sim}} = 100$ per cell, 26 cells)"
+} else {
+  sprintf("## 4. Stage B: Pilot Parameter Recovery (%d completed pilot cells, $R_{\\text{sim}} = 20$ per cell; full 260-task Slurm array ready in `tools/slurm/`)",
+          length(unique(b_sum$cell_id)))
+}
+
+lines <- c(
+  lines,
+  b_title,
+  "",
+  "### Method Comparison Across Factorial Cells",
+  ""
+)
+
+b_fact <- b_sum[b_sum$arm == "factorial", , drop = FALSE]
+agg_b <- do.call(rbind, lapply(split(b_fact, list(b_fact$corr_type, b_fact$method), drop = TRUE), function(sub) {
+  data.frame(
+    corr_type = sub$corr_type[1L],
+    method = sub$method[1L],
+    conv_std = fmt(mean(sub$converged_std), 3L),
+    conv_core = fmt(mean(sub$converged_core), 3L),
+    share_rmse = fmt(mean(sub$share_rmse), 3L),
+    share_cov95 = fmt(mean(sub$share_cov95), 3L),
+    prof_rmse = fmt(mean(sub$profile_rmse), 3L),
+    prof_cov95 = fmt(mean(sub$profile_cov95), 3L),
+    act_r_mean = fmt(mean(sub$active_corr_mean), 3L),
+    act_power = fmt(mean(sub$active_corr_power), 3L),
+    null_fpr = fmt(mean(sub$null_corr_fpr), 3L),
+    class_acc = fmt(mean(sub$class_acc), 3L),
+    class_ari = fmt(mean(sub$class_ari), 3L),
+    stringsAsFactors = FALSE
+  )
+}))
+agg_b <- agg_b[order(agg_b$corr_type, agg_b$method), ]
+lines <- c(
+  lines,
+  md_table(agg_b),
+  "",
+  "### Note on `dep_independence()` Ordinal Threshold Mixing",
+  "",
+  sprintf("In the Stage B cells, `dep_independence()` achieves `conv_core = %s` (rapid mixing on class shares, `at_least == 1` locations, and fixed correlations), whereas all-parameter `conv_std = %s` reflects slower Albert--Chib Gibbs mixing on 3-category ordinal cutpoints (`tau_j`) because `df = Inf` skips the parameter-expanded (PX) joint rescaling in `update_correlation()`. Adding a 1D PX scale step for `dep_independence()` is a direct future improvement.",
+          fmt(mean(b_fact$converged_core[b_fact$method == "independence"]), 3L),
+          fmt(mean(b_fact$converged_std[b_fact$method == "independence"]), 3L)),
+  "",
+  "### Per-Cell Results (Factorial + MAR Sensitivity)",
+  ""
+)
+
+b_sum <- b_sum[order(b_sum$cell_id, b_sum$method), ]
+b_tbl <- data.frame(
+  cell = b_sum$cell_id,
+  method = b_sum$method,
+  conv_std = fmt(b_sum$converged_std, 2L),
+  conv_core = fmt(b_sum$converged_core, 2L),
+  max_rhat = fmt(b_sum$max_rhat, 3L),
+  min_ess = fmt(b_sum$min_ess_bulk, 0L),
+  share_rmse = fmt(b_sum$share_rmse, 3L),
+  share_cov95 = fmt(b_sum$share_cov95, 2L),
+  prof_rmse = fmt(b_sum$profile_rmse, 3L),
+  prof_cov95 = fmt(b_sum$profile_cov95, 2L),
+  act_r = fmt(b_sum$active_corr_mean, 3L),
+  act_pwr = fmt(b_sum$active_corr_power, 2L),
+  null_fpr = fmt(b_sum$null_corr_fpr, 3L),
+  acc = fmt(b_sum$class_acc, 3L),
+  stringsAsFactors = FALSE
+)
+lines <- c(lines, md_table(b_tbl), "")
+
+lines <- c(
+  lines,
+  "## 5. Stage C: Prior Sensitivity & Class-Absorption Stress Test ($K = 3$ Focal, $R_{\\text{sim}} = 50$)",
+  ""
+)
+c_ord <- c_sum[order(c_sum$n, c_sum$p, c_sum$correlation_sd), ]
+c_tbl <- data.frame(
+  n = c_ord$n,
+  p = c_ord$p,
+  sr = fmt(c_ord$correlation_sd, 2L),
+  df = fmt(c_ord$prior_df, 1L),
+  conv_std = fmt(c_ord$converged_std, 2L),
+  collapse = fmt(c_ord$class_collapsed, 2L),
+  switch_rate = fmt(c_ord$label_switched, 2L),
+  mh_accept = fmt(c_ord$mh_accept, 2L),
+  share_rmse = fmt(c_ord$share_rmse, 3L),
+  prof_rmse = fmt(c_ord$profile_rmse, 3L),
+  act_r = fmt(c_ord$active_corr_mean, 3L),
+  act_pwr = fmt(c_ord$active_corr_power, 2L),
+  null_fpr = fmt(c_ord$null_corr_fpr, 3L),
+  class_acc = fmt(c_ord$class_acc, 3L),
+  stringsAsFactors = FALSE
+)
+lines <- c(lines, md_table(c_tbl), "")
+
+writeLines(lines, "docs/validation-results.md")
+cat("Wrote docs/validation-results.md\n")

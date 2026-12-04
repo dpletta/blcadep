@@ -1,0 +1,6 @@
+.env
+.pixi/
+logs/
+formal/.lake/
+tools/simulations/results/*.rds
+tools/simulations/results/*/*.rds

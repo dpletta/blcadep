@@ -1,0 +1,47 @@
+import BlcadepFormal
+
+#print axioms BlcadepFormal.binary_partition_disjoint
+#print axioms BlcadepFormal.binary_partition_univ
+#print axioms BlcadepFormal.ordinal3_partition_disjoint
+#print axioms BlcadepFormal.ordinal3_partition_univ
+#print axioms BlcadepFormal.stdNormCDF_is_probitCDF
+#print axioms BlcadepFormal.cumulative_prob_symm
+#print axioms BlcadepFormal.ordinal3_probs_valid
+#print axioms BlcadepFormal.stdNorm_prior_pushforward_uniform
+#print axioms BlcadepFormal.em_init_inversion
+#print axioms BlcadepFormal.obsCompatible_scale_iff
+#print axioms BlcadepFormal.ordinal_threshold_full_conditional
+#print axioms BlcadepFormal.ordinal_threshold_open_interval_valid
+#print axioms BlcadepFormal.ordinal_threshold_interval_nonempty
+
+#print axioms BlcadepFormal.posDef_diag_pos
+#print axioms BlcadepFormal.sampler_center_cancellation
+#print axioms BlcadepFormal.latent_quadform_complete_square
+#print axioms BlcadepFormal.class_log_weights_quadform
+#print axioms BlcadepFormal.softmax_shift_invariant
+#print axioms BlcadepFormal.class_mean_posterior_posDef
+#print axioms BlcadepFormal.class_mean_sufficient_stat
+#print axioms BlcadepFormal.class_mean_posterior_complete_square
+#print axioms BlcadepFormal.upper_cholesky_solve_inv
+
+#print axioms BlcadepFormal.prior_df_propriety
+#print axioms BlcadepFormal.bartlett_2x2_inv_corr
+#print axioms BlcadepFormal.corrKernel_second_moment
+#print axioms BlcadepFormal.correlation_prior_exact_moments
+
+#print axioms BlcadepFormal.covFromCorr_posDef
+#print axioms BlcadepFormal.covFromCorr_diag
+#print axioms BlcadepFormal.covFromCorr_cov2cor
+#print axioms BlcadepFormal.covFromCorr_det
+#print axioms BlcadepFormal.covFromCorr_inv_trace
+#print axioms BlcadepFormal.drd_jacobian_product
+#print axioms BlcadepFormal.drd_exponent_identity
+#print axioms BlcadepFormal.gamma_scale_jacobian
+#print axioms BlcadepFormal.px_scaled_residuals_invariant
+#print axioms BlcadepFormal.px_mh_log_ratio_cancel
+#print axioms BlcadepFormal.mh_detailed_balance
+#print axioms BlcadepFormal.px_stationary_deriv
+
+#print axioms BlcadepFormal.lsap_cost_sq_dist
+#print axioms BlcadepFormal.relabel_preserves_participant_params
+#print axioms BlcadepFormal.relabel_preserves_loglik

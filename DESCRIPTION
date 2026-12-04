@@ -2,8 +2,8 @@ Package: blcadep
 Title: Bayesian Latent Class Analysis with Approximate Local Independence
 Version: 0.0.0.9000
 Authors@R: c(
-    person("David", "Pletta", email = "dpletta.dev@gmail.com", role = c("aut", "cre")),
-    person("ENCORE Study Team", role = "cph"))
+    person("David", "Pletta", email = "dpletta@umich.edu", role = c("aut", "cre")),
+    person("Individual", role = "cph"))
 Description: Fits a probit latent class model to binary and three-category
     ordinal items. Residual correlations can be fixed at zero or estimated
     under a shrinkage prior shared across classes. Provides aligned posterior

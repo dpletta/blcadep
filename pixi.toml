@@ -1,0 +1,21 @@
+[workspace]
+name = "blcadep"
+version = "0.0.0.9000"
+description = "Bayesian latent class analysis with approximate local independence"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+r-base = ">=4.4"
+r-clue = "*"
+r-posterior = "*"
+r-truncnorm = "*"
+r-withr = "*"
+r-testthat = "*"
+
+[tasks]
+install-pkg = "R CMD INSTALL ."
+test = "Rscript -e 'testthat::test_local()'"
+prep-slurm = "Rscript --vanilla tools/slurm/make-stage-b-grid.R"
+collect-slurm = "Rscript --vanilla tools/slurm/collect-stage-b.R"
+build-report = "Rscript --vanilla tools/simulations/build-report.R"

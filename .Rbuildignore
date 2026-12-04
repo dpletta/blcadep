@@ -1,4 +1,11 @@
 ^\.git$
 ^\.claude$
+^\.pixi$
 ^docs$
+^logs$
 ^LICENSE\.md$
+^formal$
+^tools$
+^pixi\.toml$
+^pixi\.lock$
+
