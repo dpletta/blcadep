@@ -30,7 +30,7 @@ Replace `<YOUR_UMICH_ACCOUNT>` with your Great Lakes Slurm account (check with `
 sbatch --account=<YOUR_UMICH_ACCOUNT> tools/slurm/stage-b-array.sbatch
 ```
 
-Each task uses `pixi run --frozen` with 1 CPU, 2 GB RAM, 45-minute wall time, and single-threaded BLAS (`OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`) so 100 concurrent tasks run cleanly without lock contention.
+Each task uses `pixi run --frozen` with 1 CPU, 2 GB RAM, a 3-hour wall time, and single-threaded BLAS (`OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`) so 100 concurrent tasks run cleanly without lock contention. On Great Lakes (Xeon Gold 6140) a fit runs about 2.6x slower than on an Apple Silicon laptop: in the 2026-12-04 run, 10-replicate tasks took 13-50 minutes (mean 25; about 108 core-hours for all 260) and used at most 416 MB, so the 3-hour limit leaves ample headroom. Great Lakes bills for time used, not time requested.
 
 ## 4. Monitor Progress
 
