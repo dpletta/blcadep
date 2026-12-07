@@ -1,0 +1,35 @@
+# Builds the Lean 4 + Mathlib proofs in formal/ and fails if any theorem uses
+# `sorry` or an axiom beyond Lean's standard three (propext, Classical.choice,
+# Quot.sound). Runs only when formal/ or this file changes.
+name: Lean proofs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "formal/**"
+      - ".github/workflows/lean.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "formal/**"
+      - ".github/workflows/lean.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and audit axioms
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Installs the toolchain from formal/lean-toolchain, downloads the
+      # prebuilt Mathlib cache, runs `lake build`, then runs axiom-audit.
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal
+          axiom-audit: true
