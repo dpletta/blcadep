@@ -58,11 +58,14 @@ An ordered factor with three declared levels preserves an unobserved top categor
 ## Development checks
 
 From the repository root, `testthat::test_local()` runs the unit tests, including
-an analytic one-class posterior check and a prior-only check of the correlation
-sampler. After installation, `Rscript --vanilla tools/check-recovery.R` fits a
-two-class synthetic example with a known residual correlation, an ordinal item,
-and missing responses. Simulation-based calibration and external software
-comparisons are planned in the [design note](docs/design.md).
+an analytic one-class posterior check, a prior-only check of the correlation
+sampler, and checks that the ordinal cutpoint update draws from its target, uses
+the conditional mean and variance of an item that is correlated with another, and
+mixes when the correlation matrix is fixed. After installation,
+`Rscript --vanilla tools/check-recovery.R` fits a two-class synthetic example with
+a known residual correlation, an ordinal item, and missing responses.
+Simulation-based calibration and external software comparisons are planned in
+the [design note](docs/design.md).
 
 ## What it is
 
