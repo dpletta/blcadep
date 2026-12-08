@@ -9,12 +9,12 @@ import Mathlib.Algebra.Order.Star.Real
 # Gaussian Full Conditionals, Class Weights, and Cholesky Mean Updates
 
 This module formalizes the multivariate normal conditional steps in `R/sampler.R`:
-* `sample_classes` softmax shift invariance (lines 15-27).
-* Single-site truncated-normal latent conditional mean and variance (lines 82-90).
+* `sample_classes` softmax shift invariance (lines 74-88).
+* Single-site truncated-normal latent conditional mean and variance (lines 182-204).
 * Class assignment log-weights `latent %*% precision %*% t(mu) - 0.5 * diag(mu %*% precision %*% t(mu))`
-  (lines 99-102).
+  (lines 205-212).
 * Class mean conjugate posterior precision `n_h * Q + I` and upper-Cholesky solves
-  `backsolve(U, forwardsolve(t(U), Q %*% total)) + backsolve(U, rnorm(p))` (lines 106-111).
+  `backsolve(U, forwardsolve(t(U), Q %*% total)) + backsolve(U, rnorm(p))` (lines 216-221).
 -/
 
 namespace BlcadepFormal
@@ -26,12 +26,12 @@ section SingleSiteLatent
 variable {p : ℕ}
 
 /-- Every diagonal entry of a positive-definite precision matrix `Q` is strictly positive,
-so `sd = 1 / sqrt(Q j j)` in `R/sampler.R` line 87 is always well-defined. -/
+so `sd = 1 / sqrt(Q j j)` in `R/sampler.R` line 187 is always well-defined. -/
 theorem posDef_diag_pos {Q : Matrix (Fin p) (Fin p) ℝ} (hQ : Q.PosDef) (j : Fin p) :
     0 < Q j j :=
   hQ.diag_pos
 
-/-- Exact algebraic cancellation in `R/sampler.R` line 86:
+/-- Exact algebraic cancellation in `R/sampler.R` line 186:
 `mu[z, j] + errors[, j] - drop(errors %*% precision[, j]) / qjj`
 equals `μ_{z,j} - (∑_{l ≠ j} e_l Q_{lj}) / Q_{jj}`. -/
 theorem sampler_center_cancellation {Q : Matrix (Fin p) (Fin p) ℝ}
@@ -124,7 +124,7 @@ section ClassMembership
 
 variable {p K : ℕ}
 
-/-- Exact algebraic factorization of the class log-posterior weights in `R/sampler.R` lines 99-101:
+/-- Exact algebraic factorization of the class log-posterior weights in `R/sampler.R` lines 205-211:
 the quadratic term `-(1/2) y*ᵀ Q y*` does not depend on class `h`. -/
 theorem class_log_weights_quadform {Q : Matrix (Fin p) (Fin p) ℝ} (hQsym : Qᵀ = Q)
     (π_h : ℝ) (yStar μ_h : Fin p → ℝ) :
@@ -140,7 +140,7 @@ theorem class_log_weights_quadform {Q : Matrix (Fin p) (Fin p) ℝ} (hQsym : Q�
   rw [mulVec_sub, sub_dotProduct, dotProduct_sub, dotProduct_sub, hsym]
   ring
 
-/-- Log-sum-exp shift invariance (`R/sampler.R` line 18): subtracting any constant `shift`
+/-- Log-sum-exp shift invariance (`R/sampler.R` line 79): subtracting any constant `shift`
 (such as the row-wise maximum) leaves categorical assignment probabilities unchanged. -/
 theorem softmax_shift_invariant (w : Fin K → ℝ) (shift : ℝ) (h : Fin K) :
     Real.exp (w h - shift) / (∑ k : Fin K, Real.exp (w k - shift)) =
@@ -159,7 +159,7 @@ section ClassMeanPosterior
 variable {p : ℕ}
 
 /-- Posterior precision `A = n_h • Q + I` (`counts[h] * precision + diag(p)` in `R/sampler.R`
-line 108) is strictly positive definite for any `0 ≤ c` (including empty classes `c = 0`). -/
+line 218) is strictly positive definite for any `0 ≤ c` (including empty classes `c = 0`). -/
 theorem class_mean_posterior_posDef [NeZero p] {Q : Matrix (Fin p) (Fin p) ℝ}
     (hQ : Q.PosDef) {c : ℝ} (hc : 0 ≤ c) :
     (c • Q + (1 : Matrix (Fin p) (Fin p) ℝ)).PosDef := by
@@ -169,7 +169,7 @@ theorem class_mean_posterior_posDef [NeZero p] {Q : Matrix (Fin p) (Fin p) ℝ}
   · exact (hQ.smul hpos).add h1
 
 /-- Summing class-`h` latent normal log-likelihoods over participant subset `S` isolates the
-sufficient statistic `total = ∑ i ∈ S, yStar i` (`R/sampler.R` line 107). -/
+sufficient statistic `total = ∑ i ∈ S, yStar i` (`R/sampler.R` line 217). -/
 theorem class_mean_sufficient_stat {ι : Type*} (S : Finset ι)
     (Q : Matrix (Fin p) (Fin p) ℝ) (hQsym : Qᵀ = Q)
     (yStar : ι → Fin p → ℝ) (m : Fin p → ℝ) :
@@ -251,7 +251,7 @@ theorem cholesky_factor_isUnit_det {A U : Matrix (Fin p) (Fin p) ℝ}
   exact isUnit_iff_ne_zero.mpr (left_ne_zero_of_mul hmul)
 
 /-- Correctness of `center <- backsolve(U, forwardsolve(t(U), precision %*% total))`
-and `backsolve(U, rnorm(p))` covariance in `R/sampler.R` lines 108-110:
+and `backsolve(U, rnorm(p))` covariance in `R/sampler.R` lines 218-220:
 when `Uᵀ * U = A`, both `U⁻¹ * (Uᵀ)⁻¹ = A⁻¹` and `U⁻¹ * (U⁻¹)ᵀ = A⁻¹`. -/
 theorem upper_cholesky_solve_inv {A U : Matrix (Fin p) (Fin p) ℝ}
     (hA : A.PosDef) (hU : Uᵀ * U = A) :

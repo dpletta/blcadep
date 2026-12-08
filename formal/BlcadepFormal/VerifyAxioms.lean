@@ -7,12 +7,47 @@ import BlcadepFormal
 #print axioms BlcadepFormal.stdNormCDF_is_probitCDF
 #print axioms BlcadepFormal.cumulative_prob_symm
 #print axioms BlcadepFormal.ordinal3_probs_valid
+#print axioms BlcadepFormal.probit_prior_pushforward_eq
 #print axioms BlcadepFormal.stdNorm_prior_pushforward_uniform
 #print axioms BlcadepFormal.em_init_inversion
 #print axioms BlcadepFormal.obsCompatible_scale_iff
 #print axioms BlcadepFormal.ordinal_threshold_full_conditional
 #print axioms BlcadepFormal.ordinal_threshold_open_interval_valid
 #print axioms BlcadepFormal.ordinal_threshold_interval_nonempty
+
+#print axioms BlcadepFormal.slice_above_of_notMem
+#print axioms BlcadepFormal.slice_below_of_notMem
+#print axioms BlcadepFormal.slice_bracket_covers
+#print axioms BlcadepFormal.slice_bracket_shrink
+#print axioms BlcadepFormal.uniform_on_slice_of_bracket
+#print axioms BlcadepFormal.shrinkage_law_uniform
+#print axioms BlcadepFormal.stepping_out_shrinkage_uniform
+#print axioms BlcadepFormal.neg_log_uniform_tail
+#print axioms BlcadepFormal.slice_log_level
+#print axioms BlcadepFormal.slice_kernel_detailed_balance
+#print axioms BlcadepFormal.slice_kernel_apply
+#print axioms BlcadepFormal.slice_kernel_normalized
+#print axioms BlcadepFormal.detailed_balance_invariant
+#print axioms BlcadepFormal.slice_kernel_invariant
+#print axioms BlcadepFormal.blocked_update_invariant
+
+#print axioms BlcadepFormal.stdNormCDF_sub_eq_integral
+#print axioms BlcadepFormal.stdNorm_mills_bound
+#print axioms BlcadepFormal.log_stdNormCDF_sub_concaveOn
+#print axioms BlcadepFormal.collapsed_category_probs_valid
+#print axioms BlcadepFormal.gaussian_middle_mass
+#print axioms BlcadepFormal.gaussian_top_mass
+#print axioms BlcadepFormal.log_middleProb_concaveOn
+#print axioms BlcadepFormal.log_topProb_concaveOn
+#print axioms BlcadepFormal.collapsedLogDensity_concaveOn
+#print axioms BlcadepFormal.collapsedSlice_ordConnected
+#print axioms BlcadepFormal.collapsedDensity_slice_eq
+#print axioms BlcadepFormal.collapsedDensity_sliceLength_ne_top
+#print axioms BlcadepFormal.collapsedDensity_sliceLength_ne_zero
+#print axioms BlcadepFormal.collapsed_slice_kernel_invariant
+#print axioms BlcadepFormal.latent_block_mass
+#print axioms BlcadepFormal.collapsed_joint_density
+#print axioms BlcadepFormal.collapsed_blocked_update_invariant
 
 #print axioms BlcadepFormal.posDef_diag_pos
 #print axioms BlcadepFormal.sampler_center_cancellation
@@ -22,6 +57,7 @@ import BlcadepFormal
 #print axioms BlcadepFormal.class_mean_posterior_posDef
 #print axioms BlcadepFormal.class_mean_sufficient_stat
 #print axioms BlcadepFormal.class_mean_posterior_complete_square
+#print axioms BlcadepFormal.cholesky_factor_isUnit_det
 #print axioms BlcadepFormal.upper_cholesky_solve_inv
 
 #print axioms BlcadepFormal.prior_df_propriety

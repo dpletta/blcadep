@@ -1,4 +1,6 @@
 import BlcadepFormal.Thresholds
+import BlcadepFormal.SliceSampler
+import BlcadepFormal.CollapsedThreshold
 import BlcadepFormal.GaussianConditionals
 import BlcadepFormal.CorrelationPrior
 import BlcadepFormal.ParameterExpansion

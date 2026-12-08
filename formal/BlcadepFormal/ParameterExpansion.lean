@@ -11,14 +11,14 @@ import Mathlib.Algebra.Order.Star.Real
 /-!
 # Parameter-Expanded Data Augmentation (PX-DA) and Metropolis-Hastings Step
 
-This module formalizes `update_correlation()` in `R/sampler.R` (lines 32-53):
+This module formalizes `update_correlation()` in `R/sampler.R` (lines 93-134):
 * Decomposition `Σ = D * R * D` (`covFromCorr`) and `cov2cor(Σ) = R`.
 * Determinant `det Σ = det R * ∏_j d_j^2` and trace `tr(Σ⁻¹) = ∑_j (R⁻¹)_{jj} / d_j^2`.
 * Exact Jacobian of `(d, R) ↦ Σ` over upper-triangular entries: `2^p * ∏_j d_j^p`,
   yielding the inverse-Gamma exponent `-(df + 1)` and exact `Gamma(df/2, 1)` transform
-  for `scale = sqrt(diag(precision) / (2 * rgamma))` (line 34).
+  for `scale = sqrt(diag(precision) / (2 * rgamma))` (line 103).
 * Invariance of scaled residuals `errors`, cancellation of the Inverse-Wishart proposal
-  kernel, exact MH `log_ratio` (lines 46-48), pointwise detailed balance, and the
+  kernel, exact MH `log_ratio` (lines 118-127), pointwise detailed balance, and the
   stationary derivative at `ratio = 1`.
 -/
 
@@ -70,7 +70,7 @@ theorem covFromCorr_diag (d : Fin p → ℝ) {R : Matrix (Fin p) (Fin p) ℝ}
   rw [covFromCorr_apply, hRdiag j]
   ring
 
-/-- `stats::cov2cor(Σ) = R` (`R/sampler.R` line 51). -/
+/-- `stats::cov2cor(Σ) = R` (`R/sampler.R` line 129). -/
 theorem covFromCorr_cov2cor {d : Fin p → ℝ} (hd : ∀ j, 0 < d j)
     {R : Matrix (Fin p) (Fin p) ℝ} (hRdiag : ∀ j, R j j = 1) (i j : Fin p) :
     covFromCorr d R i j / Real.sqrt (covFromCorr d R i i * covFromCorr d R j j) = R i j := by
@@ -224,7 +224,7 @@ theorem drd_exponent_identity (df : ℝ) (p : ℕ) :
   ring
 
 /-- 1D change of variables for `scale <- sqrt(q / (2 * rgamma(1, shape = df / 2)))`
-(`R/sampler.R` line 34): transforming `γ ~ Gamma(df/2, 1)` via `d(γ) = sqrt(q / (2 γ))`
+(`R/sampler.R` line 103): transforming `γ ~ Gamma(df/2, 1)` via `d(γ) = sqrt(q / (2 γ))`
 produces the exact conditional density `∝ d^(-(df + 1)) * exp(-q / (2 d^2))`. -/
 theorem gamma_scale_jacobian {df q γ : ℝ} (hq : 0 < q) (hγ : 0 < γ) :
     let d : ℝ → ℝ := fun g => Real.sqrt (q / (2 * g))
@@ -298,7 +298,7 @@ end JacobianAndGammaDraw
 
 section MetropolisHastings
 
-/-- Scaled residual invariance in `update_correlation()` (`R/sampler.R` lines 35, 41-42, 52):
+/-- Scaled residual invariance in `update_correlation()` (`R/sampler.R` lines 104, 113-114, 132):
 with `ratio = scale / new_scale`, `new_mu = mu * ratio`, and `new_latent = latent * ratio`,
 the scaled residuals `scale * (latent - mu_z)` are identical before and after rescaling. -/
 theorem px_scaled_residuals_invariant {d d' lat μ_z : ℝ} (hd' : d' ≠ 0) :
@@ -308,7 +308,7 @@ theorem px_scaled_residuals_invariant {d d' lat μ_z : ℝ} (hd' : d' ≠ 0) :
   field_simp [hd']
 
 /-- Exact cancellation of the Inverse-Wishart proposal log-kernel in `update_correlation()`
-(`R/sampler.R` lines 46-47), yielding `log_ratio = 0.5 * ∑(mu^2 - new_mu^2) + K * ∑ log(ratio) + ∑_{j∈O} log(ratio_j)`. -/
+(`R/sampler.R` lines 118-121), yielding `log_ratio = 0.5 * ∑(mu^2 - new_mu^2) + K * ∑ log(ratio) + ∑_{j∈O} log(ratio_j)`. -/
 theorem px_mh_log_ratio_cancel {K p : ℕ}
     (logIW : ℝ) (d d' : Fin p → ℝ) (hd : ∀ j, 0 < d j) (hd' : ∀ j, 0 < d' j)
     (mu : Fin K → Fin p → ℝ) (ordinal : Finset (Fin p)) :
@@ -328,7 +328,7 @@ theorem px_mh_log_ratio_cancel {K p : ℕ}
   ring
 
 /-- Pointwise detailed balance for the Metropolis-Hastings acceptance step with upper
-threshold support gate (`any(new_threshold >= threshold_max)` in `R/sampler.R` line 48).
+threshold support gate (`any(new_threshold >= threshold_max)` in `R/sampler.R` lines 122-125).
 The target density `π` vanishes outside `{valid}` (representing the bounded uniform prior
 on `(0, threshold_max)`). -/
 noncomputable def mhAccept {α : Type*} (π q : α → ℝ) (valid : α → Prop) [DecidablePred valid]
