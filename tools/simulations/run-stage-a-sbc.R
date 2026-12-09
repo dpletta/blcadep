@@ -68,15 +68,20 @@ thin_sbc <- 30L
 iter_sbc <- L_sbc * thin_sbc
 
 run_sbc_arm <- function(arm_name, n, p, categories, k, sr, burn_in, base_seed) {
-  df <- p - 2 + 1 / sr^2
+  independent <- !is.finite(sr)
+  df <- if (independent) Inf else p - 2 + 1 / sr^2
   items <- paste0("item", seq_len(p))
   ord_idx <- which(categories == 3L)
 
   res_list <- parallel::mclapply(seq_len(M_sbc), function(m) {
     seed_m <- base_seed + m
     withr::with_seed(seed_m, {
-      Sigma <- chol2inv(chol(stats::rWishart(1L, df, diag(p))[, , 1L]))
-      R <- stats::cov2cor(Sigma)
+      R <- if (independent) {
+        diag(p)
+      } else {
+        Sigma <- chol2inv(chol(stats::rWishart(1L, df, diag(p))[, , 1L]))
+        stats::cov2cor(Sigma)
+      }
       mu <- matrix(stats::rnorm(k * p), k, p)
       shares <- stats::rgamma(k, shape = 1)
       shares <- shares / sum(shares)
@@ -101,15 +106,21 @@ run_sbc_arm <- function(arm_name, n, p, categories, k, sr, burn_in, base_seed) {
       colnames(df_y) <- items
       for (j in ord_idx) df_y[[j]] <- ordered(df_y[[j]], levels = 0:2)
 
-      fit <- blca(df_y, k = k, dependence = dep_approx(sr), chains = 1L,
+      dep_spec <- if (independent) dep_independence() else dep_approx(sr)
+      fit <- blca(df_y, k = k, dependence = dep_spec, chains = 1L,
                   burn_in = burn_in, iter = iter_sbc, thin = thin_sbc, seed = seed_m + 50000L)
       ch <- fit$chains[[1L]]
 
-      true_r <- R[upper.tri(R)]
-      ranks_r <- vapply(seq_along(true_r), function(idx) {
-        sum(ch$correlation[, idx] < true_r[idx])
-      }, integer(1))
-      names(ranks_r) <- paste0("r_", seq_along(true_r))
+      ranks_r <- if (independent) {
+        integer(0)
+      } else {
+        true_r <- R[upper.tri(R)]
+        out <- vapply(seq_along(true_r), function(idx) {
+          sum(ch$correlation[, idx] < true_r[idx])
+        }, integer(1))
+        names(out) <- paste0("r_", seq_along(true_r))
+        out
+      }
 
       ranks_tau <- vapply(seq_along(ord_idx), function(idx) {
         sum(ch$threshold[, idx] < tau[idx])
@@ -133,7 +144,17 @@ run_sbc_arm <- function(arm_name, n, p, categories, k, sr, burn_in, base_seed) {
           sum(draw_mj < true_mj)
         }, integer(1))
         names(ranks_marg) <- paste0("marg_p_", items)
-        c(rank_share, ranks_marg, ranks_tau, ranks_r, mh_accept = ch$correlation_acceptance)
+
+        ranks_top <- vapply(seq_along(ord_idx), function(idx) {
+          j <- ord_idx[idx]
+          true_top <- sum(shares * stats::pnorm(mu[, j] - tau[idx]))
+          draw_top <- rowSums(ch$shares * stats::pnorm(ch$mu[, , j] - ch$threshold[, idx]))
+          sum(draw_top < true_top)
+        }, integer(1))
+        names(ranks_top) <- paste0("top_p_", items[ord_idx])
+
+        c(rank_share, ranks_marg, ranks_top, ranks_tau, ranks_r,
+          mh_accept = ch$correlation_acceptance)
       }
     })
   }, mc.cores = mc_cores)
@@ -142,7 +163,8 @@ run_sbc_arm <- function(arm_name, n, p, categories, k, sr, burn_in, base_seed) {
     stop("Worker error in SBC arm ", arm_name)
   }
   mat <- do.call(rbind, res_list)
-  mh_mean <- mean(mat[, "mh_accept"])
+  mh_vals <- mat[, "mh_accept"]
+  mh_mean <- if (all(is.na(mh_vals))) NA_real_ else mean(mh_vals, na.rm = TRUE)
   rank_mat <- mat[, colnames(mat) != "mh_accept", drop = FALSE]
 
   # Group ranks 0..63 into 16 bins of width 4 (expected count = M_sbc / 16 = 16)
@@ -154,8 +176,6 @@ run_sbc_arm <- function(arm_name, n, p, categories, k, sr, burn_in, base_seed) {
     ecdf_vals <- vapply(seq_len(L_sbc), function(b) mean(r < b), numeric(1))
     unif_vals <- seq_len(L_sbc) / (L_sbc + 1)
     max_ecdf_dev <- max(abs(ecdf_vals - unif_vals))
-    # Pointwise 99% binomial envelope at each cutpoint
-    se_max <- max(sqrt(unif_vals * (1 - unif_vals) / M_sbc))
     data.frame(
       arm = arm_name,
       parameter = nm,
@@ -164,7 +184,7 @@ run_sbc_arm <- function(arm_name, n, p, categories, k, sr, burn_in, base_seed) {
       rank_mean = mean(r),
       expected_mean = L_sbc / 2,
       rank_sd = stats::sd(r),
-      expected_sd = sqrt((L_sbc + 1)^2 / 12),
+      expected_sd = sqrt(((L_sbc + 1)^2 - 1) / 12),
       chisq_stat = unname(chisq$statistic),
       chisq_p = chisq$p.value,
       max_ecdf_dev = max_ecdf_dev,
@@ -180,12 +200,23 @@ sbc_k1 <- run_sbc_arm("K1_full", n = 150L, p = 4L, categories = c(2L, 2L, 2L, 3L
                       k = 1L, sr = 0.20, burn_in = 800L, base_seed = 20000L)
 sbc_k2 <- run_sbc_arm("K2_invariant", n = 200L, p = 5L, categories = c(2L, 2L, 2L, 2L, 3L),
                       k = 2L, sr = 0.15, burn_in = 1000L, base_seed = 30000L)
+sbc_k1_indep <- run_sbc_arm("K1_indep", n = 150L, p = 4L, categories = c(2L, 2L, 2L, 3L),
+                            k = 1L, sr = Inf, burn_in = 800L, base_seed = 40000L)
+sbc_k2_indep <- run_sbc_arm("K2_indep", n = 200L, p = 5L, categories = c(2L, 2L, 2L, 2L, 3L),
+                            k = 2L, sr = Inf, burn_in = 1000L, base_seed = 50000L)
 
-sbc_df <- rbind(sbc_k1$summary, sbc_k2$summary)
+sbc_df <- rbind(sbc_k1$summary, sbc_k2$summary, sbc_k1_indep$summary, sbc_k2_indep$summary)
 sbc_df$chisq_p_fdr <- stats::p.adjust(sbc_df$chisq_p, method = "BH")
 utils::write.csv(sbc_df, "tools/simulations/results/stage-a-sbc.csv", row.names = FALSE)
-saveRDS(list(k1 = sbc_k1$ranks, k2 = sbc_k2$ranks),
-        "tools/simulations/results/stage-a-sbc-ranks.rds")
+saveRDS(
+  list(
+    k1_full = sbc_k1$ranks,
+    k2_invariant = sbc_k2$ranks,
+    k1_indep = sbc_k1_indep$ranks,
+    k2_indep = sbc_k2_indep$ranks
+  ),
+  "tools/simulations/results/stage-a-sbc-ranks.rds"
+)
 
 print(sbc_df[, c("arm", "parameter", "rank_mean", "rank_sd", "chisq_p", "chisq_p_fdr", "max_ecdf_dev")])
 cat(sprintf("Stage A2 done in %.1fs | min FDR p-value = %.4f | max ECDF dev = %.4f (99%% KS crit = %.4f)\n",
