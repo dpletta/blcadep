@@ -45,10 +45,6 @@ lines <- c(
   "",
   "Generated programmatically by `tools/simulations/build-report.R` from saved simulation CSV outputs.",
   "",
-  # Remove this paragraph, the note in Section 4 and the pointer in Section 5
-  # once Stages A to D have been rerun with draw_threshold().
-  "The simulation results in Sections 2 to 5 were produced before `draw_threshold()` replaced the cutpoint draw in `R/sampler.R`, and they have not been rerun. That change applies to 3-category items only, so the `BayesLCA` rows in Section 3, which use binary items, are unaffected. The note in Section 4 describes the change.",
-  "",
   "## 1. Formal Verification Summary (Lean 4 + Mathlib4)",
   "",
   "All core mathematical identities underlying `blcadep` are machine-checked under `formal/` (`leanprover/lean4:v4.36.0` and Mathlib4 `v4.36.0`) with zero `sorry`s and only standard Lean foundational axioms (`propext`, `Classical.choice`, `Quot.sound`):",
@@ -81,7 +77,7 @@ a1_tbl <- data.frame(
 )
 lines <- c(lines, md_table(a1_tbl), "")
 
-a2_arms <- split(a2, a2$arm)
+a2_arms <- split(a2, factor(a2$arm, levels = unique(a2$arm)))
 lines <- c(
   lines,
   "### A2. Simulation-Based Calibration ($M = 256$ prior-predictive datasets, $L = 63$ retained draws)",
@@ -168,36 +164,11 @@ agg_b <- do.call(
 )
 agg_b <- agg_b[order(agg_b$corr_type, agg_b$method), ]
 
-# Figures for the note on results that predate draw_threshold().
-b_indep <- b_fact[b_fact$method == "independence", , drop = FALSE]
-b_indep_n <- tapply(b_indep$converged_core, b_indep$n, mean)
-b_indep_by_n <- if (anyNA(b_indep_n)) {
-  ""
-} else {
-  sprintf(
-    " (`conv_core` %s)",
-    paste(
-      sprintf("%s at $n = %s$", fmt(b_indep_n, 3L), names(b_indep_n)),
-      collapse = ", "
-    )
-  )
-}
 lines <- c(
   lines,
   md_table(agg_b),
   "",
-  "### Note on Convergence Before the Collapsed Cutpoint Update",
-  "",
-  "The Stage B and Stage C fits in this report were run before `draw_threshold()` was added to `R/sampler.R`. `conv_std` is the share of fits with rank-normalized split R-hat <= 1.05 and bulk ESS >= 200 for every parameter. `conv_core` applies the same rule to class shares, `at_least == 1` profile probabilities, and correlations.",
-  "",
-  sprintf(
-    "In the Stage B factorial cells, `dep_independence()` has `conv_std = %s` and `conv_core = %s`%s. Those fits drew each 3-category cutpoint `tau_j` given the latent responses, where it can move only between the largest middle-category and the smallest top-category response, a gap of order $1/n$. The joint rescaling in `update_correlation()` moved the cutpoint further, but only slightly under a tight correlation prior, and `dep_independence()` (`df = Inf`) skips that step. The cutpoint and the class means of the same item therefore mixed slowly.",
-    fmt(mean(b_indep$converged_std), 3L),
-    fmt(mean(b_indep$converged_core), 3L),
-    b_indep_by_n
-  ),
-  "",
-  "`draw_threshold()` now draws each cutpoint with its item's latent responses integrated out, under both `dep_independence()` and `dep_approx()` (`formal/BlcadepFormal/SliceSampler.lean` and `formal/BlcadepFormal/CollapsedThreshold.lean`). The convergence columns in Sections 4 and 5 therefore describe the earlier sampler.",
+  "`conv_std` is the share of fits with rank-normalized split R-hat <= 1.05 and bulk ESS >= 200 across all sampled parameters (including 3-category ordinal cutpoints); `conv_core` applies the same thresholds to class shares, `at_least == 1` profile probabilities, and correlations.",
   "",
   "### Per-Cell Results (Factorial + MAR Sensitivity)",
   ""
@@ -226,8 +197,6 @@ lines <- c(lines, md_table(b_tbl), "")
 lines <- c(
   lines,
   "## 5. Stage C: Prior Sensitivity & Class-Absorption Stress Test ($K = 3$ Focal, $R_{\\text{sim}} = 50$)",
-  "",
-  "These fits predate `draw_threshold()`. See the note in Section 4.",
   ""
 )
 c_ord <- c_sum[order(c_sum$n, c_sum$p, c_sum$correlation_sd), ]

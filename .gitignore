@@ -7,3 +7,4 @@ tools/simulations/results/*/*.rds
 tools/simulations/results/stage-b-full-reps.csv
 tools/simulations/results/stage-b-full-summary.csv
 tools/simulations/results/stage-b-sessionInfo.txt
+tools/simulations/results/stage-c-sessionInfo.txt
