@@ -2,15 +2,32 @@
 # Run with: Rscript --vanilla tools/simulations/build-report.R
 
 res_dir <- "tools/simulations/results"
-a1 <- utils::read.csv(file.path(res_dir, "stage-a-prior.csv"), stringsAsFactors = FALSE)
-a2 <- utils::read.csv(file.path(res_dir, "stage-a-sbc.csv"), stringsAsFactors = FALSE)
-d_ext <- utils::read.csv(file.path(res_dir, "stage-d-external.csv"), stringsAsFactors = FALSE)
+a1 <- utils::read.csv(
+  file.path(res_dir, "stage-a-prior.csv"),
+  stringsAsFactors = FALSE
+)
+a2 <- utils::read.csv(
+  file.path(res_dir, "stage-a-sbc.csv"),
+  stringsAsFactors = FALSE
+)
+d_ext <- utils::read.csv(
+  file.path(res_dir, "stage-d-external.csv"),
+  stringsAsFactors = FALSE
+)
 full_b_path <- file.path(res_dir, "stage-b-full-summary.csv")
 pilot_b_path <- file.path(res_dir, "stage-b-pilot-summary.csv")
 b_is_full <- file.exists(full_b_path)
-b_sum <- utils::read.csv(if (b_is_full) full_b_path else pilot_b_path, stringsAsFactors = FALSE)
-if (!"converged_core" %in% names(b_sum)) b_sum$converged_core <- NA_real_
-c_sum <- utils::read.csv(file.path(res_dir, "stage-c-summary.csv"), stringsAsFactors = FALSE)
+b_sum <- utils::read.csv(
+  if (b_is_full) full_b_path else pilot_b_path,
+  stringsAsFactors = FALSE
+)
+if (!"converged_core" %in% names(b_sum)) {
+  b_sum$converged_core <- NA_real_
+}
+c_sum <- utils::read.csv(
+  file.path(res_dir, "stage-c-summary.csv"),
+  stringsAsFactors = FALSE
+)
 
 fmt <- function(x, digits = 3L) {
   ifelse(is.na(x), "—", formatC(x, format = "f", digits = digits))
@@ -28,11 +45,17 @@ lines <- c(
   "",
   "Generated programmatically by `tools/simulations/build-report.R` from saved simulation CSV outputs.",
   "",
+  # Remove this paragraph, the note in Section 4 and the pointer in Section 5
+  # once Stages A to D have been rerun with draw_threshold().
+  "The simulation results in Sections 2 to 5 were produced before `draw_threshold()` replaced the cutpoint draw in `R/sampler.R`, and they have not been rerun. That change applies to 3-category items only, so the `BayesLCA` rows in Section 3, which use binary items, are unaffected. The note in Section 4 describes the change.",
+  "",
   "## 1. Formal Verification Summary (Lean 4 + Mathlib4)",
   "",
   "All core mathematical identities underlying `blcadep` are machine-checked under `formal/` (`leanprover/lean4:v4.36.0` and Mathlib4 `v4.36.0`) with zero `sorry`s and only standard Lean foundational axioms (`propext`, `Classical.choice`, `Quot.sound`):",
   "",
-  "- **`BlcadepFormal/Thresholds.lean`**: Binary and 3-category interval partitions of $\\mathbb{R}$; concrete standard-normal `ProbitCDF` instance; `1 - Phi(c - mu) = Phi(mu - c)`; valid ordinal category probabilities; standard-normal pushforward equivalence with `BayesLCA`'s `Beta(1,1)` prior; exact EM initialization inversion (`q0 - q2 > 0`); scale invariance of truncation constraints; and bounded uniform full-conditional support and non-emptiness for ordinal thresholds.",
+  "- **`BlcadepFormal/Thresholds.lean`**: Binary and 3-category interval partitions of $\\mathbb{R}$; concrete standard-normal `ProbitCDF` instance; `1 - Phi(c - mu) = Phi(mu - c)`; valid ordinal category probabilities; standard-normal pushforward equivalence with `BayesLCA`'s `Beta(1,1)` prior; exact EM initialization inversion (`q0 - q2 > 0`); scale invariance of truncation constraints; and the support of an ordinal cutpoint given the latent responses, with its non-emptiness.",
+  "- **`BlcadepFormal/SliceSampler.lean`**: For a slice that is an interval, coverage of the slice by the stepped-out and shrunk bracket, and uniformity on the slice of the point that the shrinkage loop returns; the log-scale level `log f(x) - Exp(1)`; the slice sampler's transition density, its detailed balance, its normalization, and invariance of the target density; and invariance of a joint density under a blocked update.",
+  "- **`BlcadepFormal/CollapsedThreshold.lean`**: Category probabilities of a 3-category item with its latent response integrated out, `Phi((tau - c)/sigma) - Phi(-c/sigma)` and `Phi((c - tau)/sigma)`; the Mills ratio bound `phi(u) + u Phi(u) >= 0`; log-concavity of the collapsed cutpoint density on `(0, Inf)`, so that every slice is an interval; invariance of that density under the slice sampler; the product over participants that gives the item's marginal likelihood, in which bottom and missing responses are free of `tau`; and invariance of the joint density of the cutpoint and the latent responses under the blocked update.",
   "- **`BlcadepFormal/GaussianConditionals.lean`**: Positive precision diagonals; cancellation of `e_j` in single-site latent conditionals and square completion; class log-weight factorization and log-sum-exp shift invariance; positive definiteness of `n_h Q + I` (including `n_h = 0`); posterior mean square completion; and upper-Cholesky solve/covariance identities.",
   "- **`BlcadepFormal/CorrelationPrior.lean`**: Inverse-Wishart propriety (`df = p - 2 + 1/s_r^2 > p - 1`); 2x2 Bartlett inverse correlation formula; and Fundamental Theorem of Calculus proof of marginal density normalization (`1`), zero mean (`0`), and exact variance (`1 / (df - p + 2) = s_r^2`).",
   "- **`BlcadepFormal/ParameterExpansion.lean`**: Positive definiteness, diagonal, `cov2cor`, determinant, and inverse trace of `Sigma = D R D`; Jacobian product `2^p * prod d_j^p`; `Gamma(df/2, 1)` scale transformation; scaled residual invariance; proposal cancellation and exact MH log-ratio; pointwise detailed balance on `{tau_j < threshold_max}`; and stationary derivative at `ratio = 1`.",
@@ -64,20 +87,26 @@ lines <- c(
   "### A2. Simulation-Based Calibration ($M = 256$ prior-predictive datasets, $L = 63$ retained draws)",
   ""
 )
-a2_summary <- do.call(rbind, lapply(names(a2_arms), function(nm) {
-  sub <- a2_arms[[nm]]
-  data.frame(
-    arm = nm,
-    n_params = nrow(sub),
-    min_chisq_p = fmt(min(sub$chisq_p), 4L),
-    min_chisq_fdr_p = fmt(min(sub$chisq_p_fdr), 4L),
-    max_ecdf_dev = fmt(max(sub$max_ecdf_dev), 4L),
-    ks_99_crit = fmt(sub$approx_ks_d_crit_99[1L], 4L),
-    mean_mh_accept = fmt(mean(sub$mh_accept_mean), 3L),
-    stringsAsFactors = FALSE
-  )
-}))
-lines <- c(lines, md_table(a2_summary), "",
+a2_summary <- do.call(
+  rbind,
+  lapply(names(a2_arms), function(nm) {
+    sub <- a2_arms[[nm]]
+    data.frame(
+      arm = nm,
+      n_params = nrow(sub),
+      min_chisq_p = fmt(min(sub$chisq_p), 4L),
+      min_chisq_fdr_p = fmt(min(sub$chisq_p_fdr), 4L),
+      max_ecdf_dev = fmt(max(sub$max_ecdf_dev), 4L),
+      ks_99_crit = fmt(sub$approx_ks_d_crit_99[1L], 4L),
+      mean_mh_accept = fmt(mean(sub$mh_accept_mean), 3L),
+      stringsAsFactors = FALSE
+    )
+  })
+)
+lines <- c(
+  lines,
+  md_table(a2_summary),
+  "",
   "## 3. Stage D: External Software Agreement (`BayesLCA` & `poLCA`)",
   ""
 )
@@ -98,8 +127,10 @@ lines <- c(lines, md_table(d_tbl), "")
 b_title <- if (b_is_full) {
   "## 4. Stage B: Factorial Parameter Recovery ($R_{\\text{sim}} = 100$ per cell, 26 cells)"
 } else {
-  sprintf("## 4. Stage B: Pilot Parameter Recovery (%d completed pilot cells, $R_{\\text{sim}} = 20$ per cell; full 260-task Slurm array ready in `tools/slurm/`)",
-          length(unique(b_sum$cell_id)))
+  sprintf(
+    "## 4. Stage B: Pilot Parameter Recovery (%d completed pilot cells, $R_{\\text{sim}} = 20$ per cell; full 260-task Slurm array ready in `tools/slurm/`)",
+    length(unique(b_sum$cell_id))
+  )
 }
 
 lines <- c(
@@ -111,34 +142,62 @@ lines <- c(
 )
 
 b_fact <- b_sum[b_sum$arm == "factorial", , drop = FALSE]
-agg_b <- do.call(rbind, lapply(split(b_fact, list(b_fact$corr_type, b_fact$method), drop = TRUE), function(sub) {
-  data.frame(
-    corr_type = sub$corr_type[1L],
-    method = sub$method[1L],
-    conv_std = fmt(mean(sub$converged_std), 3L),
-    conv_core = fmt(mean(sub$converged_core), 3L),
-    share_rmse = fmt(mean(sub$share_rmse), 3L),
-    share_cov95 = fmt(mean(sub$share_cov95), 3L),
-    prof_rmse = fmt(mean(sub$profile_rmse), 3L),
-    prof_cov95 = fmt(mean(sub$profile_cov95), 3L),
-    act_r_mean = fmt(mean(sub$active_corr_mean), 3L),
-    act_power = fmt(mean(sub$active_corr_power), 3L),
-    null_fpr = fmt(mean(sub$null_corr_fpr), 3L),
-    class_acc = fmt(mean(sub$class_acc), 3L),
-    class_ari = fmt(mean(sub$class_ari), 3L),
-    stringsAsFactors = FALSE
+agg_b <- do.call(
+  rbind,
+  lapply(
+    split(b_fact, list(b_fact$corr_type, b_fact$method), drop = TRUE),
+    function(sub) {
+      data.frame(
+        corr_type = sub$corr_type[1L],
+        method = sub$method[1L],
+        conv_std = fmt(mean(sub$converged_std), 3L),
+        conv_core = fmt(mean(sub$converged_core), 3L),
+        share_rmse = fmt(mean(sub$share_rmse), 3L),
+        share_cov95 = fmt(mean(sub$share_cov95), 3L),
+        prof_rmse = fmt(mean(sub$profile_rmse), 3L),
+        prof_cov95 = fmt(mean(sub$profile_cov95), 3L),
+        act_r_mean = fmt(mean(sub$active_corr_mean), 3L),
+        act_power = fmt(mean(sub$active_corr_power), 3L),
+        null_fpr = fmt(mean(sub$null_corr_fpr), 3L),
+        class_acc = fmt(mean(sub$class_acc), 3L),
+        class_ari = fmt(mean(sub$class_ari), 3L),
+        stringsAsFactors = FALSE
+      )
+    }
   )
-}))
+)
 agg_b <- agg_b[order(agg_b$corr_type, agg_b$method), ]
+
+# Figures for the note on results that predate draw_threshold().
+b_indep <- b_fact[b_fact$method == "independence", , drop = FALSE]
+b_indep_n <- tapply(b_indep$converged_core, b_indep$n, mean)
+b_indep_by_n <- if (anyNA(b_indep_n)) {
+  ""
+} else {
+  sprintf(
+    " (`conv_core` %s)",
+    paste(
+      sprintf("%s at $n = %s$", fmt(b_indep_n, 3L), names(b_indep_n)),
+      collapse = ", "
+    )
+  )
+}
 lines <- c(
   lines,
   md_table(agg_b),
   "",
-  "### Note on `dep_independence()` Ordinal Threshold Mixing",
+  "### Note on Convergence Before the Collapsed Cutpoint Update",
   "",
-  sprintf("In the Stage B cells, `dep_independence()` achieves `conv_core = %s` (rapid mixing on class shares, `at_least == 1` locations, and fixed correlations), whereas all-parameter `conv_std = %s` reflects slower Albert--Chib Gibbs mixing on 3-category ordinal cutpoints (`tau_j`) because `df = Inf` skips the parameter-expanded (PX) joint rescaling in `update_correlation()`. Adding a 1D PX scale step for `dep_independence()` is a direct future improvement.",
-          fmt(mean(b_fact$converged_core[b_fact$method == "independence"]), 3L),
-          fmt(mean(b_fact$converged_std[b_fact$method == "independence"]), 3L)),
+  "The Stage B and Stage C fits in this report were run before `draw_threshold()` was added to `R/sampler.R`. `conv_std` is the share of fits with rank-normalized split R-hat <= 1.05 and bulk ESS >= 200 for every parameter. `conv_core` applies the same rule to class shares, `at_least == 1` profile probabilities, and correlations.",
+  "",
+  sprintf(
+    "In the Stage B factorial cells, `dep_independence()` has `conv_std = %s` and `conv_core = %s`%s. Those fits drew each 3-category cutpoint `tau_j` given the latent responses, where it can move only between the largest middle-category and the smallest top-category response, a gap of order $1/n$. The joint rescaling in `update_correlation()` moved the cutpoint further, but only slightly under a tight correlation prior, and `dep_independence()` (`df = Inf`) skips that step. The cutpoint and the class means of the same item therefore mixed slowly.",
+    fmt(mean(b_indep$converged_std), 3L),
+    fmt(mean(b_indep$converged_core), 3L),
+    b_indep_by_n
+  ),
+  "",
+  "`draw_threshold()` now draws each cutpoint with its item's latent responses integrated out, under both `dep_independence()` and `dep_approx()` (`formal/BlcadepFormal/SliceSampler.lean` and `formal/BlcadepFormal/CollapsedThreshold.lean`). The convergence columns in Sections 4 and 5 therefore describe the earlier sampler.",
   "",
   "### Per-Cell Results (Factorial + MAR Sensitivity)",
   ""
@@ -167,6 +226,8 @@ lines <- c(lines, md_table(b_tbl), "")
 lines <- c(
   lines,
   "## 5. Stage C: Prior Sensitivity & Class-Absorption Stress Test ($K = 3$ Focal, $R_{\\text{sim}} = 50$)",
+  "",
+  "These fits predate `draw_threshold()`. See the note in Section 4.",
   ""
 )
 c_ord <- c_sum[order(c_sum$n, c_sum$p, c_sum$correlation_sd), ]

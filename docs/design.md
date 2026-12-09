@@ -7,8 +7,8 @@ for binary and three-category ordinal items. Its strict comparison fixes the
 correlation matrix to the identity in the same probit model, retaining the shared
 ordinal thresholds. The unrestricted categorical model in §2.1 and the selected-pair
 sampler in §2.2 are future work. The current sampler initializes each chain from
-a multi-start independence EM fit and draws each free ordinal threshold from its uniform
-full conditional given the latent responses. The [README](../README.md) shows the
+a multi-start independence EM fit and draws each free ordinal threshold in one block with
+that item's latent responses (§2.3). The [README](../README.md) shows the
 working API and synthetic checks.
 
 This note describes the model, the two ways of relaxing local independence, priors,
@@ -100,11 +100,27 @@ conditional.
   (`structure = "shared"` or `"class_specific"`) and say clearly which one Mplus fits when
   the two are compared.
 - **Sampling.** Latent responses drawn from truncated normals given class and thresholds
-  (Albert and Chib, 1993); classes from their conditional given *y**; μ and thresholds by
-  Gibbs or Metropolis steps; R by parameter-expanded data augmentation (Liu and Wu, 1999;
+  (Albert and Chib, 1993); classes from their conditional given *y**; μ from its normal
+  conditional; R by parameter-expanded data augmentation (Liu and Wu, 1999;
   Talhouk, Doucet and Murphy, 2012): latent responses, means and thresholds are rescaled
   jointly, Σ is drawn from its inverse-Wishart conditional, and a Metropolis-Hastings step
   corrects for the priors on the rescaled means and thresholds.
+- **Thresholds.** Given the latent responses, a free threshold is uniform between the
+  largest response in the category below it and the smallest in the category above. That
+  gap shrinks like 1/*n*, so a draw from it barely moves the threshold, and the item's
+  means, which move with the threshold, mix as slowly. The rescaling step for R moves the
+  threshold further, but only a little under a tight correlation prior and not at all when
+  R is fixed at the identity. The sampler therefore draws each free threshold in one block
+  with its item's latent responses, as Cowles (1996) proposed for cumulative-link models:
+  the threshold first, with those responses integrated out, then the responses given the
+  threshold. With the other items' latent responses held fixed, a response of the item is
+  N(*c_i*, σ²), and for a three-category item the density of τ on its prior interval is
+  proportional to
+
+      ∏ over middle responses [Φ((τ − c_i)/σ) − Φ(−c_i/σ)] × ∏ over top responses Φ((c_i − τ)/σ).
+
+  This density is log-concave in τ, so a slice sampler (Neal, 2003) draws from it without
+  tuning. The same step is used in both dependence settings.
 - This is the same idea as small-variance priors in Bayesian structural equation modeling
   (Muthén and Asparouhov, 2012), applied to the residual associations of an LCA.
 
@@ -264,6 +280,8 @@ apparent fit and that the rule should be written down before the search.
 - Celeux G, Hurn M, Robert CP. Computational and inferential difficulties with mixture
   posterior distributions. *J Am Stat Assoc*. 2000;95(451):957–970.
   doi:10.1080/01621459.2000.10474285
+- Cowles MK. Accelerating Monte Carlo Markov chain convergence for cumulative-link
+  generalized linear models. *Stat Comput*. 1996;6(2):101–111. doi:10.1007/BF00162520
 - Garrett ES, Zeger SL. Latent class model diagnosis. *Biometrics*. 2000;56(4):1055–1067.
   doi:10.1111/j.0006-341x.2000.01055.x
 - Hagenaars JA. Latent structure models with direct effects between indicators: local
@@ -280,6 +298,7 @@ apparent fit and that the rule should be written down before the search.
 - Muthén B, Asparouhov T. Bayesian structural equation modeling: a more flexible
   representation of substantive theory. *Psychol Methods*. 2012;17(3):313–335.
   doi:10.1037/a0026802
+- Neal RM. Slice sampling. *Ann Stat*. 2003;31(3):705–767. doi:10.1214/aos/1056562461
 - Stephens M. Dealing with label switching in mixture models. *J R Stat Soc Series B Stat
   Methodol*. 2000;62(4):795–809. doi:10.1111/1467-9868.00265
 - Talhouk A, Doucet A, Murphy K. Efficient Bayesian inference for multivariate probit

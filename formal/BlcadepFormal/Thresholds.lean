@@ -4,11 +4,12 @@ import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.Topology.Order.IntermediateValue
 
 /-!
-# Probit Thresholds, Ordinal Partitions, EM Initialization, and Full Conditionals
+# Probit Thresholds, Ordinal Partitions, EM Initialization, and Cutpoint Support
 
 This module formalizes the observation model and threshold mechanics in:
-* `R/sampler.R`: `item_bounds` (lines 4-13), rescaling invariance (lines 48-52),
-  and the bounded uniform ordinal threshold conditional (lines 94-98).
+* `R/sampler.R`: `item_bounds` (lines 4-13), rescaling invariance (lines 122-133), and the
+  support of an ordinal cutpoint given the latent responses. The sampler does not draw the
+  cutpoint from that conditional; `CollapsedThreshold.lean` covers the draw it uses.
 * `R/initialize.R`: EM initialization inversion for binary and 3-category ordinal
   items (lines 39-43).
 * `R/summary.R`: cumulative response probabilities `pnorm(mu - threshold)` (lines 35-38).
@@ -226,7 +227,7 @@ def ObsCompatible (y : Option (Fin 3)) (isOrdinal : Bool) (τ yStar : ℝ) : Pro
   | some 2 => τ < yStar
 
 /-- Note: for strict positivity `0 < r`, scaling both `τ` and `y*` by `r` preserves all
-binary and ordinal truncation constraints (`R/sampler.R` lines 48-52).
+binary and ordinal truncation constraints (`R/sampler.R` lines 122-133).
 We use `<` on the upper endpoint or `≤` consistently: scaling by `r > 0` preserves
 `<` and `≤` identically. -/
 theorem obsCompatible_scale_iff (y : Option (Fin 3)) (isOrdinal : Bool)
@@ -254,22 +255,29 @@ theorem obsCompatible_scale_iff (y : Option (Fin 3)) (isOrdinal : Bool)
       · exact mul_lt_mul_of_pos_left h hr
       · exact lt_of_mul_lt_mul_left h hr.le
 
-/-- Lower bound from `R/sampler.R` line 95: `max(c(0, latent[y == 1]))`. -/
+/-- Largest latent response among the middle-category observations, or `0` if there is none:
+the lower end of the cutpoint's support given the latent responses. -/
 noncomputable def threshLower {ι : Type*} [Fintype ι]
     (y : ι → Option (Fin 3)) (yStar : ι → ℝ) : ℝ :=
   (insert (0 : ℝ) ((Finset.univ.filter (fun i => y i = some 1)).image yStar)).max'
     (Finset.insert_nonempty _ _)
 
-/-- Upper bound from `R/sampler.R` line 96: `min(c(threshold_max, latent[y == 2]))`. -/
+/-- Smallest latent response among the top-category observations, or the prior bound `M` if
+there is none: the upper end of the cutpoint's support given the latent responses. -/
 noncomputable def threshUpper {ι : Type*} [Fintype ι]
     (y : ι → Option (Fin 3)) (yStar : ι → ℝ) (M : ℝ) : ℝ :=
   (insert M ((Finset.univ.filter (fun i => y i = some 2)).image yStar)).min'
     (Finset.insert_nonempty _ _)
 
-/-- Exact characterization of the bounded uniform ordinal threshold full conditional
-in `R/sampler.R` lines 94-98: given `yStar` consistent with categories `0` and `1`,
-`τ ∈ (0, M)` is compatible with all observations iff
-`threshLower y yStar ≤ τ ∧ τ < threshUpper y yStar M`. -/
+/-- Support of an ordinal cutpoint given the latent responses: for `yStar` consistent with
+categories `0` and `1`, `τ ∈ (0, M)` is compatible with all observations iff
+`threshLower y yStar ≤ τ ∧ τ < threshUpper y yStar M`. The theorem gives the support. Under
+the uniform prior the full conditional of `τ` is uniform on it, and it is the gap between the
+largest middle and the smallest top latent response, which narrows as participants are added.
+Neither of those two facts is formalized here. `R/sampler.R` does not draw `τ` from this
+conditional. `draw_threshold()` integrates the item's latent responses out
+(`CollapsedThreshold.lean`), and the latent draw that follows (lines 201-202) puts the pair
+back inside this support. -/
 theorem ordinal_threshold_full_conditional {ι : Type*} [Fintype ι]
     (y : ι → Option (Fin 3)) (yStar : ι → ℝ) {M τ : ℝ}
     (h0 : ∀ i, y i = some 0 → yStar i ≤ 0)
@@ -317,7 +325,7 @@ theorem ordinal_threshold_full_conditional {ι : Type*} [Fintype ι]
           Finset.mem_insert_of_mem (Finset.mem_image.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hy⟩, rfl⟩)
         exact lt_of_lt_of_le hupp (Finset.min'_le _ _ hmem)
 
-/-- Any `τ` drawn in the open interval `(threshLower, threshUpper)` automatically satisfies
+/-- Any `τ` in the open interval `(threshLower, threshUpper)` automatically satisfies
 `0 < τ < M` and all compatibility constraints, and the interval is non-empty whenever a
 previous valid `τ_old ∈ (0, M)` exists. -/
 theorem ordinal_threshold_open_interval_valid {ι : Type*} [Fintype ι]

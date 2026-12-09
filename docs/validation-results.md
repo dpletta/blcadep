@@ -2,11 +2,15 @@
 
 Generated programmatically by `tools/simulations/build-report.R` from saved simulation CSV outputs.
 
+The simulation results in Sections 2 to 5 were produced before `draw_threshold()` replaced the cutpoint draw in `R/sampler.R`, and they have not been rerun. That change applies to 3-category items only, so the `BayesLCA` rows in Section 3, which use binary items, are unaffected. The note in Section 4 describes the change.
+
 ## 1. Formal Verification Summary (Lean 4 + Mathlib4)
 
 All core mathematical identities underlying `blcadep` are machine-checked under `formal/` (`leanprover/lean4:v4.36.0` and Mathlib4 `v4.36.0`) with zero `sorry`s and only standard Lean foundational axioms (`propext`, `Classical.choice`, `Quot.sound`):
 
-- **`BlcadepFormal/Thresholds.lean`**: Binary and 3-category interval partitions of $\mathbb{R}$; concrete standard-normal `ProbitCDF` instance; `1 - Phi(c - mu) = Phi(mu - c)`; valid ordinal category probabilities; standard-normal pushforward equivalence with `BayesLCA`'s `Beta(1,1)` prior; exact EM initialization inversion (`q0 - q2 > 0`); scale invariance of truncation constraints; and bounded uniform full-conditional support and non-emptiness for ordinal thresholds.
+- **`BlcadepFormal/Thresholds.lean`**: Binary and 3-category interval partitions of $\mathbb{R}$; concrete standard-normal `ProbitCDF` instance; `1 - Phi(c - mu) = Phi(mu - c)`; valid ordinal category probabilities; standard-normal pushforward equivalence with `BayesLCA`'s `Beta(1,1)` prior; exact EM initialization inversion (`q0 - q2 > 0`); scale invariance of truncation constraints; and the support of an ordinal cutpoint given the latent responses, with its non-emptiness.
+- **`BlcadepFormal/SliceSampler.lean`**: For a slice that is an interval, coverage of the slice by the stepped-out and shrunk bracket, and uniformity on the slice of the point that the shrinkage loop returns; the log-scale level `log f(x) - Exp(1)`; the slice sampler's transition density, its detailed balance, its normalization, and invariance of the target density; and invariance of a joint density under a blocked update.
+- **`BlcadepFormal/CollapsedThreshold.lean`**: Category probabilities of a 3-category item with its latent response integrated out, `Phi((tau - c)/sigma) - Phi(-c/sigma)` and `Phi((c - tau)/sigma)`; the Mills ratio bound `phi(u) + u Phi(u) >= 0`; log-concavity of the collapsed cutpoint density on `(0, Inf)`, so that every slice is an interval; invariance of that density under the slice sampler; the product over participants that gives the item's marginal likelihood, in which bottom and missing responses are free of `tau`; and invariance of the joint density of the cutpoint and the latent responses under the blocked update.
 - **`BlcadepFormal/GaussianConditionals.lean`**: Positive precision diagonals; cancellation of `e_j` in single-site latent conditionals and square completion; class log-weight factorization and log-sum-exp shift invariance; positive definiteness of `n_h Q + I` (including `n_h = 0`); posterior mean square completion; and upper-Cholesky solve/covariance identities.
 - **`BlcadepFormal/CorrelationPrior.lean`**: Inverse-Wishart propriety (`df = p - 2 + 1/s_r^2 > p - 1`); 2x2 Bartlett inverse correlation formula; and Fundamental Theorem of Calculus proof of marginal density normalization (`1`), zero mean (`0`), and exact variance (`1 / (df - p + 2) = s_r^2`).
 - **`BlcadepFormal/ParameterExpansion.lean`**: Positive definiteness, diagonal, `cov2cor`, determinant, and inverse trace of `Sigma = D R D`; Jacobian product `2^p * prod d_j^p`; `Gamma(df/2, 1)` scale transformation; scaled residual invariance; proposal cancellation and exact MH log-ratio; pointwise detailed balance on `{tau_j < threshold_max}`; and stationary derivative at `ratio = 1`.
@@ -54,9 +58,13 @@ All core mathematical identities underlying `blcadep` are machine-checked under 
 | null | approx_010 | 0.944 | 0.978 | 0.020 | 0.955 | 0.030 | 0.953 | — | — | 0.006 | 0.966 | 0.898 |
 | null | independence | 0.000 | 0.177 | 0.020 | 0.955 | 0.030 | 0.951 | — | — | 0.000 | 0.966 | 0.899 |
 
-### Note on `dep_independence()` Ordinal Threshold Mixing
+### Note on Convergence Before the Collapsed Cutpoint Update
 
-In the Stage B cells, `dep_independence()` achieves `conv_core = 0.182` (rapid mixing on class shares, `at_least == 1` locations, and fixed correlations), whereas all-parameter `conv_std = 0.000` reflects slower Albert--Chib Gibbs mixing on 3-category ordinal cutpoints (`tau_j`) because `df = Inf` skips the parameter-expanded (PX) joint rescaling in `update_correlation()`. Adding a 1D PX scale step for `dep_independence()` is a direct future improvement.
+The Stage B and Stage C fits in this report were run before `draw_threshold()` was added to `R/sampler.R`. `conv_std` is the share of fits with rank-normalized split R-hat <= 1.05 and bulk ESS >= 200 for every parameter. `conv_core` applies the same rule to class shares, `at_least == 1` profile probabilities, and correlations.
+
+In the Stage B factorial cells, `dep_independence()` has `conv_std = 0.000` and `conv_core = 0.182` (`conv_core` 0.362 at $n = 300$, 0.003 at $n = 1000$). Those fits drew each 3-category cutpoint `tau_j` given the latent responses, where it can move only between the largest middle-category and the smallest top-category response, a gap of order $1/n$. The joint rescaling in `update_correlation()` moved the cutpoint further, but only slightly under a tight correlation prior, and `dep_independence()` (`df = Inf`) skips that step. The cutpoint and the class means of the same item therefore mixed slowly.
+
+`draw_threshold()` now draws each cutpoint with its item's latent responses integrated out, under both `dep_independence()` and `dep_approx()` (`formal/BlcadepFormal/SliceSampler.lean` and `formal/BlcadepFormal/CollapsedThreshold.lean`). The convergence columns in Sections 4 and 5 therefore describe the earlier sampler.
 
 ### Per-Cell Results (Factorial + MAR Sensitivity)
 
@@ -142,6 +150,8 @@ In the Stage B cells, `dep_independence()` achieves `conv_core = 0.182` (rapid m
 | c26_n500_k2_p8_focal_mar15 | independence | 0.00 | 0.06 | 1.101 | 43 | 0.016 | 0.98 | 0.028 | 0.94 | 0.000 | 0.00 | 0.000 | 0.981 |
 
 ## 5. Stage C: Prior Sensitivity & Class-Absorption Stress Test ($K = 3$ Focal, $R_{\text{sim}} = 50$)
+
+These fits predate `draw_threshold()`. See the note in Section 4.
 
 | n | p | sr | df | conv_std | collapse | switch_rate | mh_accept | share_rmse | prof_rmse | act_r | act_pwr | null_fpr | class_acc |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

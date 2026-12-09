@@ -12,9 +12,70 @@ item_bounds <- function(y, threshold) {
   list(lower = lower, upper = upper)
 }
 
+# Draw the free cutpoint of a three-category item with that item's latent
+# responses integrated out. Given everything else a latent response is
+# N(center, sd^2), so a middle response has probability
+# pnorm((tau - center) / sd) - pnorm(-center / sd) and a top response has
+# probability pnorm((center - tau) / sd). `middle` and `top` hold the centers
+# of the participants observed in those categories. The product is log-concave
+# in tau, so every slice is one interval and stepping out always covers it.
+draw_threshold <- function(threshold, middle, top, sd, threshold_max) {
+  if (length(middle) + length(top) == 0L) {
+    return(stats::runif(1, 0, threshold_max))
+  }
+  # A middle probability is a difference of two normal probabilities. When the
+  # fixed limit is positive both limits are reflected about zero, so that two
+  # probabilities close to one are never subtracted.
+  lower <- -middle / sd
+  side <- 1 - 2 * (lower > 0)
+  fixed <- stats::pnorm(side * lower)
+  log_density <- function(tau) {
+    moving <- stats::pnorm(side * (lower + tau / sd))
+    sum(log(side * (moving - fixed))) +
+      sum(stats::pnorm((top - tau) / sd, log.p = TRUE))
+  }
+  level <- log_density(threshold) - stats::rexp(1)
+  # A density that rounds to zero at the current cutpoint leaves the slice
+  # without a level, and a draw from it would not follow the target.
+  if (!is.finite(level)) {
+    stop(
+      "The ordinal cutpoint density is numerically zero at the current cutpoint.",
+      call. = FALSE
+    )
+  }
+  width <- 4 * sd / sqrt(length(middle) + length(top))
+  left <- threshold - width * stats::runif(1)
+  right <- left + width
+  step <- width
+  while (left > 0 && log_density(left) > level) {
+    left <- left - step
+    step <- 2 * step
+  }
+  step <- width
+  while (right < threshold_max && log_density(right) > level) {
+    right <- right + step
+    step <- 2 * step
+  }
+  left <- max(left, 0)
+  right <- min(right, threshold_max)
+  for (attempt in seq_len(1000L)) {
+    proposal <- stats::runif(1, left, right)
+    if (log_density(proposal) > level) {
+      return(proposal)
+    }
+    if (proposal < threshold) left <- proposal else right <- proposal
+  }
+  stop(
+    "The ordinal cutpoint update found no draw inside its slice.",
+    call. = FALSE
+  )
+}
+
 sample_classes <- function(log_weights) {
   k <- ncol(log_weights)
-  if (k == 1L) return(rep.int(1L, nrow(log_weights)))
+  if (k == 1L) {
+    return(rep.int(1L, nrow(log_weights)))
+  }
   weights <- exp(log_weights - do.call(pmax, as.data.frame(log_weights)))
   cutoff <- stats::runif(nrow(weights)) * rowSums(weights)
   cumulative <- weights[, 1L]
@@ -29,13 +90,24 @@ sample_classes <- function(log_weights) {
 # Jointly rescale responses, means and ordinal cutpoints. The proposal is
 # conjugate on the covariance scale. The MH correction restores the specified
 # normal mean priors and uniform cutpoint priors on the correlation scale.
-update_correlation <- function(latent, mu, threshold, z, precision, df, threshold_max) {
+update_correlation <- function(
+  latent,
+  mu,
+  threshold,
+  z,
+  precision,
+  df,
+  threshold_max
+) {
   p <- ncol(latent)
   scale <- sqrt(diag(precision) / (2 * stats::rgamma(p, shape = df / 2)))
   errors <- sweep(latent - mu[z, , drop = FALSE], 2, scale, "*")
   iw_scale <- diag(p) + crossprod(errors)
-  proposal_precision <- stats::rWishart(1L, df + nrow(latent),
-                                        chol2inv(chol(iw_scale)))[, , 1L]
+  proposal_precision <- stats::rWishart(
+    1L,
+    df + nrow(latent),
+    chol2inv(chol(iw_scale))
+  )[,, 1L]
   covariance <- chol2inv(chol(proposal_precision))
   new_scale <- sqrt(diag(covariance))
   ratio <- scale / new_scale
@@ -43,13 +115,22 @@ update_correlation <- function(latent, mu, threshold, z, precision, df, threshol
   new_threshold <- threshold * ratio
   ordinal <- !is.na(threshold)
   # Jacobians: one factor per class mean and one per free threshold.
-  log_ratio <- 0.5 * sum(mu^2 - new_mu^2) +
-    nrow(mu) * sum(log(ratio)) + sum(log(ratio[ordinal]))
-  if (any(new_threshold[ordinal] >= threshold_max) || log(stats::runif(1)) >= log_ratio) {
+  log_ratio <- 0.5 *
+    sum(mu^2 - new_mu^2) +
+    nrow(mu) * sum(log(ratio)) +
+    sum(log(ratio[ordinal]))
+  if (
+    any(new_threshold[ordinal] >= threshold_max) ||
+      log(stats::runif(1)) >= log_ratio
+  ) {
     return(NULL)
   }
-  list(correlation = stats::cov2cor(covariance), mu = new_mu, threshold = new_threshold,
-       latent = sweep(latent, 2, ratio, "*"))
+  list(
+    correlation = stats::cov2cor(covariance),
+    mu = new_mu,
+    threshold = new_threshold,
+    latent = sweep(latent, 2, ratio, "*")
+  )
 }
 
 sample_chain <- function(y, categories, k, df, burn_in, iter, thin) {
@@ -57,6 +138,8 @@ sample_chain <- function(y, categories, k, df, burn_in, iter, thin) {
   p <- ncol(y)
   items <- colnames(y)
   ordinal <- which(categories == 3L)
+  middle <- lapply(seq_len(p), function(j) which(y[, j] == 1L))
+  top <- lapply(seq_len(p), function(j) which(y[, j] == 2L))
   pairs <- which(upper.tri(diag(p)), arr.ind = TRUE)
   upper <- upper.tri(diag(p))
   threshold_max <- 10
@@ -72,10 +155,27 @@ sample_chain <- function(y, categories, k, df, burn_in, iter, thin) {
   draws <- list(
     shares = matrix(NA_real_, kept, k, dimnames = list(NULL, classes)),
     mu = array(NA_real_, c(kept, k, p), dimnames = list(NULL, classes, items)),
-    threshold = matrix(NA_real_, kept, length(ordinal), dimnames = list(NULL, items[ordinal])),
-    correlation = matrix(0, kept, nrow(pairs),
-                         dimnames = list(NULL, paste(items[pairs[, 1]], items[pairs[, 2]], sep = " / "))),
-    membership = matrix(NA_integer_, kept, n, dimnames = list(NULL, rownames(y)))
+    threshold = matrix(
+      NA_real_,
+      kept,
+      length(ordinal),
+      dimnames = list(NULL, items[ordinal])
+    ),
+    correlation = matrix(
+      0,
+      kept,
+      nrow(pairs),
+      dimnames = list(
+        NULL,
+        paste(items[pairs[, 1]], items[pairs[, 2]], sep = " / ")
+      )
+    ),
+    membership = matrix(
+      NA_integer_,
+      kept,
+      n,
+      dimnames = list(NULL, rownames(y))
+    )
   )
   accepted <- 0L
   for (i in seq_len(burn_in + iter)) {
@@ -85,20 +185,30 @@ sample_chain <- function(y, categories, k, df, burn_in, iter, thin) {
       qjj <- precision[j, j]
       center <- mu[z, j] + errors[, j] - drop(errors %*% precision[, j]) / qjj
       sd <- 1 / sqrt(qjj)
+      # The cutpoint and the item's latent responses are drawn as one block:
+      # the cutpoint first, with those responses integrated out. Given the
+      # responses the cutpoint could move only between the largest middle and
+      # the smallest top response, a gap that shrinks like 1/n.
+      if (categories[j] == 3L) {
+        threshold[j] <- draw_threshold(
+          threshold[j],
+          center[middle[[j]]],
+          center[top[[j]]],
+          sd,
+          threshold_max
+        )
+      }
       b <- item_bounds(y[, j], threshold[j])
       latent[, j] <- truncnorm::rtruncnorm(n, b$lower, b$upper, center, sd)
       errors[, j] <- latent[, j] - mu[z, j]
     }
-    # Conditional on the augmented responses the bounded uniform prior is
-    # uniform between the largest middle response and the smallest top response.
-    for (j in ordinal) {
-      lower <- max(c(0, latent[which(y[, j] == 1L), j]))
-      upper_bound <- min(c(threshold_max, latent[which(y[, j] == 2L), j]))
-      threshold[j] <- stats::runif(1, lower, upper_bound)
-    }
     projected <- precision %*% t(mu)
-    log_weights <- sweep(latent %*% projected, 2,
-                         log(shares) - 0.5 * colSums(t(mu) * projected), "+")
+    log_weights <- sweep(
+      latent %*% projected,
+      2,
+      log(shares) - 0.5 * colSums(t(mu) * projected),
+      "+"
+    )
     z <- sample_classes(log_weights)
     counts <- tabulate(z, k)
     g <- stats::rgamma(k, shape = 1 + counts)
@@ -110,7 +220,15 @@ sample_chain <- function(y, categories, k, df, burn_in, iter, thin) {
       mu[h, ] <- center + backsolve(U, stats::rnorm(p))
     }
     if (is.finite(df)) {
-      step <- update_correlation(latent, mu, threshold, z, precision, df, threshold_max)
+      step <- update_correlation(
+        latent,
+        mu,
+        threshold,
+        z,
+        precision,
+        df,
+        threshold_max
+      )
       if (!is.null(step)) {
         correlation <- step$correlation
         latent <- step$latent
@@ -128,6 +246,10 @@ sample_chain <- function(y, categories, k, df, burn_in, iter, thin) {
       draws$membership[s, ] <- z
     }
   }
-  draws$correlation_acceptance <- if (is.finite(df)) accepted / iter else NA_real_
+  draws$correlation_acceptance <- if (is.finite(df)) {
+    accepted / iter
+  } else {
+    NA_real_
+  }
   draws
 }
