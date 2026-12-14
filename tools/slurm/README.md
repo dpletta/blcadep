@@ -1,9 +1,10 @@
-# Running Stage B & Stage C on UMich Great Lakes (`pixi` + Slurm)
+# Running Stages B, C & E on UMich Great Lakes (`pixi` + Slurm)
 
 This directory runs:
 
 - **Stage B** (`26` cells $\times$ `100` replicates $\times$ `3` methods = `7,800` fits) as a **260-task Slurm job array** (10 replicates per 1-CPU task, `--array=1-260%100`).
 - **Stage C** (`20` cells $\times$ `50` replicates = `1,000` fits) as a **100-task Slurm job array** (10 replicates per 1-CPU task, `--array=1-100%100`).
+- **Stage E** (`21` cells $\times$ `100` replicates $\times$ `3` methods = `6,300` fits) as a **240-task Slurm job array** (5, 10, or 20 replicates per 1-CPU task, sized to about 90 minutes each), after a 21-task pilot; see the Stage E section below.
 
 ## 1. Sync to Great Lakes
 
@@ -55,3 +56,34 @@ pixi run --frozen collect-slurm
 ```
 
 These validate all 100 Stage C and 260 Stage B task outputs (printing an exact `--array=...` resubmit command if any failed), build `stage-c-{reps,summary}.csv` and `stage-b-full-{reps,summary}.csv`, record `stage-{b,c}-sessionInfo.txt`, and rebuild `docs/validation-results.md` if Stages A and D CSVs are present. Copy the CSVs back to your local repo and run `Rscript --vanilla tools/simulations/build-report.R`.
+
+## Stage E: Extended Parameter Recovery (pilot, then full run)
+
+Stage E changes one factor at a time from the Stage B hub cell (`n = 1000`, `K = 3`, `p = 12`, two focal pairs at `r = 0.40`, 25% ordinal items, 5% missingness): sample size, number of classes, number of items, dependence strength and count, share of ordinal items, and missingness (`21` cells $\times$ `100` replicates $\times$ `3` methods = `6,300` fits). The design, compute estimates, and the checks between the pilot and the full run are in `docs/stage-e-plan.md`.
+
+`STAGE_E_MODE` selects the grid, output folder, replicate count, and chain lengths, so pilot output can never be collected as the reported results:
+
+| Mode | Where | Replicates per cell | Chains | Output |
+| --- | --- | --- | --- | --- |
+| `smoke` | local | 1 | 2 x (20 + 40) | `results/stage-e-smoke-*` (not for reporting) |
+| `pilot` | Great Lakes | 2 | 4 x (1,000 + 3,000), thin 2 | `results/stage-e-pilot-*` (not for reporting) |
+| `full` | Great Lakes | 100 | 4 x (1,000 + 3,000), thin 2 | `results/stage-e-*` |
+
+On the login node, after syncing the repository (do not pass `--clean` to `setup-greatlakes.sh`, which deletes the Stage B and C outputs):
+
+```sh
+pixi run --frozen R CMD INSTALL .
+STAGE_E_MODE=pilot pixi run --frozen prep-slurm-e     # prints the sbatch command (21 tasks)
+sbatch --account=<YOUR_UMICH_ACCOUNT> --array=1-21%100 --export=ALL,STAGE_E_MODE=pilot tools/slurm/stage-e-array.sbatch
+STAGE_E_MODE=pilot pixi run --frozen collect-slurm-e
+```
+
+After the pilot checks in `docs/stage-e-plan.md` pass:
+
+```sh
+STAGE_E_MODE=full pixi run --frozen prep-slurm-e      # prints the sbatch command (240 tasks)
+sbatch --account=<YOUR_UMICH_ACCOUNT> --array=1-240%100 --export=ALL,STAGE_E_MODE=full tools/slurm/stage-e-array.sbatch
+STAGE_E_MODE=full pixi run --frozen collect-slurm-e
+```
+
+Locally, `STAGE_E_MODE=smoke Rscript --vanilla tools/slurm/make-stage-e-grid.R` followed by `run-stage-e-task.R --task=<id>` and `collect-stage-e.R` (same mode) tests the scripts in about a minute.

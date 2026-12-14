@@ -1,22 +1,44 @@
-make_dgm_params <- function(k, p, corr_type = c("null", "focal", "block")) {
+# Data-generating parameters for the simulation stages. The defaults reproduce Stages B
+# and C exactly (k in 2:3, p in c(8, 12, 16), two focal pairs at 0.40 or a 3-item block at
+# 0.35, every fourth item ordinal); tools/simulations/check-dgm-compat.R checks this. The
+# extra arguments open the Stage E settings: k up to 5, any p that is a multiple of 4,
+# focal pairs of other strengths and numbers, and other shares of ordinal items.
+make_dgm_params <- function(k, p, corr_type = c("null", "focal", "block"),
+                            corr_strength = NULL, n_pairs = 2L,
+                            ordinal_share = 0.25) {
   corr_type <- match.arg(corr_type)
   k <- as.integer(k)
   p <- as.integer(p)
-  if (!k %in% c(2L, 3L)) stop("k must be 2 or 3.")
-  if (!p %in% c(8L, 12L, 16L)) stop("p must be 8, 12, or 16.")
+  n_pairs <- as.integer(n_pairs)
+  if (!k %in% 2:5) stop("k must be between 2 and 5.")
+  if (p < 8L || p %% 4L != 0L) stop("p must be a multiple of 4 and at least 8.")
+  if (!ordinal_share %in% c(0, 0.25, 0.5, 1)) {
+    stop("ordinal_share must be 0, 0.25, 0.5, or 1.")
+  }
 
-  shares <- if (k == 2L) c(0.65, 0.35) else c(0.50, 0.30, 0.20)
+  shares <- switch(as.character(k),
+    "2" = c(0.65, 0.35),
+    "3" = c(0.50, 0.30, 0.20),
+    "4" = c(0.40, 0.25, 0.20, 0.15),
+    "5" = c(0.35, 0.25, 0.18, 0.12, 0.10)
+  )
 
-  ordinal_idx <- switch(as.character(p),
-    "8" = c(4L, 8L),
-    "12" = c(4L, 8L, 12L),
-    "16" = c(4L, 8L, 12L, 16L)
+  ordinal_idx <- switch(as.character(ordinal_share),
+    "0" = integer(0),
+    "0.25" = seq.int(4L, p, by = 4L),
+    "0.5" = seq.int(2L, p, by = 2L),
+    "1" = seq_len(p)
   )
-  thresholds <- switch(as.character(p),
-    "8" = c(0.8, 1.2),
-    "12" = c(0.7, 1.0, 1.3),
-    "16" = c(0.7, 0.9, 1.1, 1.3)
-  )
+  # Stage B and C thresholds are kept as literals so they stay bit-identical.
+  thresholds <- if (ordinal_share == 0.25 && p == 8L) {
+    c(0.8, 1.2)
+  } else if (ordinal_share == 0.25 && p == 12L) {
+    c(0.7, 1.0, 1.3)
+  } else if (ordinal_share == 0.25 && p == 16L) {
+    c(0.7, 0.9, 1.1, 1.3)
+  } else {
+    seq(0.7, 1.3, length.out = length(ordinal_idx))
+  }
   categories <- rep.int(2L, p)
   categories[ordinal_idx] <- 3L
   items <- paste0("item", seq_len(p))
@@ -25,33 +47,48 @@ make_dgm_params <- function(k, p, corr_type = c("null", "focal", "block")) {
 
   mag <- seq(0.85, 1.15, length.out = p)
   rev_sign <- rep(1, p)
-  rev_idx <- c(3L, 6L, if (p >= 12L) 10L, if (p >= 16L) 14L)
+  rev_idx <- c(3L, 6L, if (p >= 10L) seq.int(10L, p, by = 4L))
   rev_sign[rev_idx] <- -1
 
-  if (k == 2L) {
-    mu <- rbind(-mag * rev_sign, mag * rev_sign)
-  } else {
-    half <- p %/% 2L
-    mid_pattern <- c(rep(1, half), rep(-1, p - half))
-    mu <- rbind(
-      -mag * rev_sign,
-      mag * mid_pattern * rev_sign,
-      mag * rev_sign
-    )
-  }
+  # Class mean patterns: all low, first half high, second half high, alternating, all
+  # high. K = 2 uses low/high and K = 3 low/first-half/high, as in Stages B and C.
+  half <- p %/% 2L
+  first_half <- mag * c(rep(1, half), rep(-1, p - half)) * rev_sign
+  patterns <- list(
+    low = -mag * rev_sign,
+    first_half = first_half,
+    second_half = -first_half,
+    alternating = mag * rep(c(1, -1), length.out = p) * rev_sign,
+    high = mag * rev_sign
+  )
+  rows <- switch(as.character(k),
+    "2" = c("low", "high"),
+    "3" = c("low", "first_half", "high"),
+    "4" = c("low", "first_half", "second_half", "high"),
+    "5" = c("low", "first_half", "second_half", "alternating", "high")
+  )
+  mu <- do.call(rbind, unname(patterns[rows]))
   colnames(mu) <- items
 
   R <- diag(p)
   if (corr_type == "focal") {
-    R[1L, 2L] <- R[2L, 1L] <- 0.40
-    R[3L, 4L] <- R[4L, 3L] <- 0.40
+    r <- if (is.null(corr_strength)) 0.40 else corr_strength
+    if (n_pairs < 1L || 2L * n_pairs > p) stop("n_pairs must be between 1 and p / 2.")
+    for (q in seq_len(n_pairs)) {
+      R[2L * q - 1L, 2L * q] <- R[2L * q, 2L * q - 1L] <- r
+    }
   } else if (corr_type == "block") {
-    R[1:3, 1:3] <- 0.35
+    r <- if (is.null(corr_strength)) 0.35 else corr_strength
+    R[1:3, 1:3] <- r
     diag(R) <- 1
   }
   dimnames(R) <- list(items, items)
+  # Check: the residual correlation matrix is positive definite.
+  if (min(eigen(R, symmetric = TRUE, only.values = TRUE)$values) <= 0) {
+    stop("Residual correlation matrix is not positive definite.")
+  }
 
-  list(
+  return(list(
     k = k,
     p = p,
     corr_type = corr_type,
@@ -60,8 +97,11 @@ make_dgm_params <- function(k, p, corr_type = c("null", "focal", "block")) {
     ordinal_idx = ordinal_idx,
     thresholds = thresholds,
     mu = mu,
-    R = R
-  )
+    R = R,
+    corr_strength = if (corr_type == "null") 0 else R[1L, 2L],
+    n_pairs = if (corr_type == "focal") n_pairs else NA_integer_,
+    ordinal_share = ordinal_share
+  ))
 }
 
 simulate_blca_data <- function(n, params, mar_rate = 0.05, seed = 1L) {
