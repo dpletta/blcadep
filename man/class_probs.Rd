@@ -17,3 +17,11 @@ memberships assigned to that class. Use \code{fit$rows} for original positions.
 \description{
 Posterior class membership probabilities
 }
+\examples{
+set.seed(25)
+y <- matrix(rbinom(90, 1, 0.5), ncol = 3)
+fit <- blca(y, k = 2, chains = 2, burn_in = 10, iter = 20, seed = 7)
+probs <- class_probs(fit)
+head(probs)
+table(modal_class = max.col(probs, ties.method = "first"))
+}

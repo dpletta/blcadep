@@ -8,6 +8,14 @@
 #'   95 percent credible intervals. Rank-normalized split R-hat and bulk and
 #'   tail ESS use the aligned chains. Diagnostics are NA for fixed quantities,
 #'   fewer than two chains, or fewer than four retained iterations per chain.
+#' @examples
+#' set.seed(25)
+#' y <- matrix(rbinom(90, 1, 0.5), ncol = 3)
+#' fit <- blca(y, k = 2, chains = 2, burn_in = 10, iter = 20, seed = 7)
+#' post <- summary(fit)
+#' names(post)
+#' post$shares
+#' subset(post$profiles, at_least == 1)
 #' @export
 summary.blca_fit <- function(object, ...) {
   chains <- object$chains

@@ -40,6 +40,72 @@ md_table <- function(df) {
   c(hdr, sep, rows)
 }
 
+# Monte Carlo standard errors (MCSE; Morris, White & Crowther, 2019, doi:10.1002/sim.8086).
+# tools/slurm/collect-stage-{b,c}.R store each metric's MCSE as `<metric>_mcse`: the SD of the
+# metric across replicates divided by the square root of the number of non-missing replicates.
+mcse_values <- function(df, metric) {
+  col <- paste0(metric, "_mcse")
+  if (!col %in% names(df)) {
+    return(rep(NA_real_, nrow(df)))
+  }
+  return(df[[col]])
+}
+
+# A row that averages m cells has MCSE sqrt(sum(MCSE_i^2)) / m when the cells are
+# independent; each cell has its own data seeds (tools/slurm/make-stage-b-grid.R).
+pooled_mcse <- function(se) {
+  if (anyNA(se)) {
+    return(NA_real_)
+  }
+  return(sqrt(sum(se^2)) / length(se))
+}
+
+# Final table row: the largest MCSE in each metric column, one decimal place finer than the
+# estimates. `mcse` is a named list of numeric vectors keyed by table column.
+max_mcse_row <- function(tbl, label_col, mcse, digits) {
+  row <- stats::setNames(as.list(rep("", ncol(tbl))), names(tbl))
+  # Check: every MCSE vector names a table column and has a digits entry.
+  stopifnot(
+    label_col %in% names(tbl),
+    all(names(mcse) %in% names(tbl)),
+    all(names(mcse) %in% names(digits))
+  )
+  row[[label_col]] <- "*max MCSE*"
+  for (nm in names(mcse)) {
+    v <- mcse[[nm]]
+    row[[nm]] <- if (all(is.na(v))) {
+      "—"
+    } else {
+      fmt(max(v, na.rm = TRUE), digits[[nm]] + 1L)
+    }
+  }
+  return(as.data.frame(row, stringsAsFactors = FALSE))
+}
+
+# Check: for a 0/1 metric, SD / sqrt(R) equals sqrt(p (1 - p) / (R - 1)). Recompute the
+# stored MCSE of `converged_std` from its mean and the replicate count.
+check_binary_mcse <- function(df, metric, stage) {
+  col <- paste0(metric, "_mcse")
+  if (!col %in% names(df)) {
+    return(invisible(FALSE))
+  }
+  p_hat <- df[[metric]]
+  expected <- sqrt(p_hat * (1 - p_hat) / (df$n_reps - 1))
+  if (!isTRUE(all.equal(df[[col]], expected, tolerance = 1e-8))) {
+    stop(
+      stage,
+      ": stored ",
+      col,
+      " does not match sqrt(p (1 - p) / (R - 1)).",
+      call. = FALSE
+    )
+  }
+  return(invisible(TRUE))
+}
+
+b_has_mcse <- check_binary_mcse(b_sum, "converged_std", "Stage B")
+c_has_mcse <- check_binary_mcse(c_sum, "converged_std", "Stage C")
+
 lines <- c(
   "# `blcadep` Formal Verification & Simulation Validation Results",
   "",
@@ -164,11 +230,66 @@ agg_b <- do.call(
 )
 agg_b <- agg_b[order(agg_b$corr_type, agg_b$method), ]
 
+mcse_note <- character(0)
+if (b_has_mcse) {
+  agg_b_metrics <- c(
+    conv_std = "converged_std",
+    conv_core = "converged_core",
+    share_rmse = "share_rmse",
+    share_cov95 = "share_cov95",
+    prof_rmse = "profile_rmse",
+    prof_cov95 = "profile_cov95",
+    act_r_mean = "active_corr_mean",
+    act_power = "active_corr_power",
+    null_fpr = "null_corr_fpr",
+    class_acc = "class_acc",
+    class_ari = "class_ari"
+  )
+  agg_groups <- split(
+    b_fact,
+    list(b_fact$corr_type, b_fact$method),
+    drop = TRUE
+  )
+  cells_per_row <- unique(vapply(agg_groups, nrow, integer(1)))
+  # Check: every method-comparison row averages the same number of cells.
+  stopifnot(length(cells_per_row) == 1L)
+  agg_b_mcse <- lapply(agg_b_metrics, function(m) {
+    vapply(
+      agg_groups,
+      function(sub) pooled_mcse(mcse_values(sub, m)),
+      numeric(1)
+    )
+  })
+  agg_b <- rbind(
+    agg_b,
+    max_mcse_row(
+      agg_b,
+      "corr_type",
+      agg_b_mcse,
+      stats::setNames(rep(3L, length(agg_b_metrics)), names(agg_b_metrics))
+    )
+  )
+  r_b <- unique(b_sum$n_reps)
+  stopifnot(length(r_b) == 1L)
+  mcse_note <- c(
+    "",
+    sprintf(
+      "The last row of each Stage B and Stage C table is the largest Monte Carlo standard error (MCSE) in its column, shown to one more decimal place than the estimates. A cell's MCSE is the standard deviation of the metric across the cell's replicates divided by the square root of the number of replicates (Morris, White & Crowther, 2019, doi:10.1002/sim.8086). Each row of the method comparison averages %d cells with separate data seeds, so its MCSE is the square root of the summed squared cell MCSEs, divided by %d. For a 0/1 measure such as convergence, %d replicates give an MCSE of %.3f at a rate of 0.95 and %.3f at a rate of 0.50.",
+      cells_per_row,
+      cells_per_row,
+      r_b,
+      sqrt(0.95 * 0.05 / (r_b - 1)),
+      sqrt(0.25 / (r_b - 1))
+    )
+  )
+}
+
 lines <- c(
   lines,
   md_table(agg_b),
   "",
   "`conv_std` is the share of fits with rank-normalized split R-hat <= 1.05 and bulk ESS >= 200 across all sampled parameters (including 3-category ordinal cutpoints); `conv_core` applies the same thresholds to class shares, `at_least == 1` profile probabilities, and correlations.",
+  mcse_note,
   "",
   "### Per-Cell Results (Factorial + MAR Sensitivity)",
   ""
@@ -192,6 +313,45 @@ b_tbl <- data.frame(
   acc = fmt(b_sum$class_acc, 3L),
   stringsAsFactors = FALSE
 )
+if (b_has_mcse) {
+  b_cell_metrics <- c(
+    conv_std = "converged_std",
+    conv_core = "converged_core",
+    max_rhat = "max_rhat",
+    min_ess = "min_ess_bulk",
+    share_rmse = "share_rmse",
+    share_cov95 = "share_cov95",
+    prof_rmse = "profile_rmse",
+    prof_cov95 = "profile_cov95",
+    act_r = "active_corr_mean",
+    act_pwr = "active_corr_power",
+    null_fpr = "null_corr_fpr",
+    acc = "class_acc"
+  )
+  b_cell_digits <- c(
+    conv_std = 2L,
+    conv_core = 2L,
+    max_rhat = 3L,
+    min_ess = 0L,
+    share_rmse = 3L,
+    share_cov95 = 2L,
+    prof_rmse = 3L,
+    prof_cov95 = 2L,
+    act_r = 3L,
+    act_pwr = 2L,
+    null_fpr = 3L,
+    acc = 3L
+  )
+  b_tbl <- rbind(
+    b_tbl,
+    max_mcse_row(
+      b_tbl,
+      "cell",
+      lapply(b_cell_metrics, function(m) mcse_values(b_sum, m)),
+      b_cell_digits
+    )
+  )
+}
 lines <- c(lines, md_table(b_tbl), "")
 
 lines <- c(
@@ -217,7 +377,56 @@ c_tbl <- data.frame(
   class_acc = fmt(c_ord$class_acc, 3L),
   stringsAsFactors = FALSE
 )
-lines <- c(lines, md_table(c_tbl), "")
+c_note <- character(0)
+if (c_has_mcse) {
+  c_metrics <- c(
+    conv_std = "converged_std",
+    collapse = "class_collapsed",
+    switch_rate = "label_switched",
+    mh_accept = "mh_accept",
+    share_rmse = "share_rmse",
+    prof_rmse = "profile_rmse",
+    act_r = "active_corr_mean",
+    act_pwr = "active_corr_power",
+    null_fpr = "null_corr_fpr",
+    class_acc = "class_acc"
+  )
+  c_digits <- c(
+    conv_std = 2L,
+    collapse = 2L,
+    switch_rate = 2L,
+    mh_accept = 2L,
+    share_rmse = 3L,
+    prof_rmse = 3L,
+    act_r = 3L,
+    act_pwr = 2L,
+    null_fpr = 3L,
+    class_acc = 3L
+  )
+  # Pad n and p as md_table() pads numeric columns, so the existing rows render unchanged
+  # once the MCSE label turns these columns into character.
+  c_tbl$n <- format(c_tbl$n)
+  c_tbl$p <- format(c_tbl$p)
+  c_tbl <- rbind(
+    c_tbl,
+    max_mcse_row(
+      c_tbl,
+      "n",
+      lapply(c_metrics, function(m) mcse_values(c_ord, m)),
+      c_digits
+    )
+  )
+  r_c <- unique(c_sum$n_reps)
+  stopifnot(length(r_c) == 1L)
+  c_note <- c(
+    sprintf(
+      "The last row is the largest MCSE in each column (%d replicates per cell; see Section 4).",
+      r_c
+    ),
+    ""
+  )
+}
+lines <- c(lines, md_table(c_tbl), "", c_note)
 
 writeLines(lines, "docs/validation-results.md")
 cat("Wrote docs/validation-results.md\n")

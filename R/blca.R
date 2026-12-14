@@ -78,6 +78,13 @@ blca <- function(y, k, dependence = dep_independence(), chains = 4L,
 #' @return A matrix with one row per retained participant, in input order, and
 #'   one column per aligned class. Each entry is the fraction of sampled class
 #'   memberships assigned to that class. Use `fit$rows` for original positions.
+#' @examples
+#' set.seed(25)
+#' y <- matrix(rbinom(90, 1, 0.5), ncol = 3)
+#' fit <- blca(y, k = 2, chains = 2, burn_in = 10, iter = 20, seed = 7)
+#' probs <- class_probs(fit)
+#' head(probs)
+#' table(modal_class = max.col(probs, ties.method = "first"))
 #' @export
 class_probs <- function(fit) {
   if (!inherits(fit, "blca_fit")) stop("fit must be a blca_fit.", call. = FALSE)

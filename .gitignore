@@ -2,6 +2,7 @@
 .pixi/
 logs/
 formal/.lake/
+inst/doc
 tools/simulations/results/*.rds
 tools/simulations/results/*/*.rds
 tools/simulations/results/stage-b-full-reps.csv
