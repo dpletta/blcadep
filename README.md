@@ -64,8 +64,11 @@ the conditional mean and variance of an item that is correlated with another, an
 mixes when the correlation matrix is fixed. After installation,
 `Rscript --vanilla tools/check-recovery.R` fits a two-class synthetic example with
 a known residual correlation, an ordinal item, and missing responses.
-Simulation-based calibration and external software comparisons are planned in
-the [design note](docs/design.md).
+Prior reproduction, simulation-based calibration, parameter recovery, prior
+sensitivity, and agreement with BayesLCA and poLCA are reported, with Monte Carlo
+standard errors, in the [validation results](docs/validation-results.md); the
+validation plan is in the [design note](docs/design.md). The
+[getting-started vignette](vignettes/blcadep.Rmd) works through a simulated example.
 
 ## What it is
 

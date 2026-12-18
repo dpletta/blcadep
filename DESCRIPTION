@@ -1,14 +1,15 @@
 Package: blcadep
 Title: Bayesian Latent Class Analysis with Approximate Local Independence
 Version: 0.0.0.9000
-Authors@R: c(
-    person("David", "Pletta", email = "dpletta@umich.edu", role = c("aut", "cre")),
-    person("Individual", role = "cph"))
+Authors@R:
+    person("David", "Pletta", email = "dpletta@umich.edu", role = c("aut", "cre", "cph"))
 Description: Fits a probit latent class model to binary and three-category
     ordinal items. Residual correlations can be fixed at zero or estimated
     under a shrinkage prior shared across classes. Provides aligned posterior
     draws of class shares, item profiles, and class memberships.
 License: MIT + file LICENSE
+URL: https://github.com/dpletta/blcadep
+BugReports: https://github.com/dpletta/blcadep/issues
 Encoding: UTF-8
 Imports:
     clue,
@@ -17,7 +18,10 @@ Imports:
     truncnorm,
     withr
 Suggests:
+    knitr,
+    rmarkdown,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.0.0
+VignetteBuilder: knitr

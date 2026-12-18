@@ -1,0 +1,221 @@
+---
+title: "Getting started with blcadep"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started with blcadep}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Latent class analysis (LCA) assumes that items are independent of each other within a
+class (i.e., local independence). `blcadep` fits a Bayesian probit latent class model to
+binary and three-category ordinal items and offers two ways of handling residual
+association within classes: `dep_independence()` fixes every residual correlation at zero,
+and `dep_approx()` estimates one residual correlation matrix, shared across classes, under
+a prior that keeps each correlation close to zero ("approximate local independence", after
+Asparouhov and Muthén, 2011). This vignette fits both to simulated data, checks
+convergence, reads the posterior summaries, and runs the prior sensitivity check that the
+approximate mode calls for.
+
+```{r setup}
+library(blcadep)
+```
+
+## Example data
+
+The data are simulated so that the true values are known. There are 500 participants in
+two classes (shares 0.65 and 0.35) and seven items. Items 1 to 6 are binary; item 7 has
+three categories, with its second cutpoint at 0.85 on the latent scale. Within each class,
+the latent responses to items 1 and 2 have a residual correlation of 0.5, so the two items
+stay associated after conditioning on class. About 4% of responses are missing completely
+at random.
+
+```{r simulate}
+set.seed(806)
+n <- 500
+items <- paste0("item", 1:7)
+share <- c(0.65, 0.35)
+mu <- rbind(
+  c(-1, -0.8, -1.2, 1, -1, 1, -0.6),
+  c(1, 0.8, 1.2, -1, 1, -1, 0.8)
+)
+correlation <- diag(length(items))
+correlation[1, 2] <- correlation[2, 1] <- 0.5
+z <- sample.int(2, n, replace = TRUE, prob = share)
+latent <- mu[z, ] + matrix(rnorm(n * length(items)), n) %*% chol(correlation)
+y <- (latent > 0) * 1L
+y[, 7] <- y[, 7] + (latent[, 7] > 0.85)
+y[matrix(runif(length(y)), n) < 0.04] <- NA_integer_
+colnames(y) <- items
+head(y)
+```
+
+`blca()` accepts a data frame or matrix with participants in rows. Numeric items are coded
+0/1 or 0/1/2; an ordered factor with three declared levels keeps a top category that no
+one chose. Missing responses (`NA`) are treated as ignorable.
+
+## Fitting the model
+
+Both fits use four chains with 1,000 warmup and 3,000 retained iterations each. These runs
+are kept short so that the vignette builds quickly; an analysis should use as many
+iterations as the convergence checks below require.
+
+```{r fit}
+fit_ind <- blca(y, k = 2, dependence = dep_independence(),
+                chains = 4, burn_in = 1000, iter = 3000, seed = 942)
+fit_apx <- blca(y, k = 2, dependence = dep_approx(0.10),
+                chains = 4, burn_in = 1000, iter = 3000, seed = 942)
+fit_apx
+```
+
+The argument to `dep_approx()` is the marginal prior standard deviation (SD) of each
+residual correlation. With seven items, an SD of 0.10 corresponds to an inverse-Wishart
+prior with `fit_apx$prior_df` = `r fit_apx$prior_df` degrees of freedom.
+
+## Checking convergence
+
+`summary()` reports, for every sampled quantity, the rank-normalized split R-hat and the
+bulk and tail effective sample sizes (ESS) of Vehtari et al. (2021), computed over chains
+whose class labels have been aligned. Vehtari et al. recommend using the draws only when
+every R-hat is below 1.01 and every ESS is at least 400 for four chains (i.e., 100 per
+chain).
+
+```{r diagnostics}
+diagnostics <- function(fit) {
+  post <- summary(fit)
+  parts <- lapply(post, function(x) {
+    if (nrow(x) == 0L) return(NULL)
+    x[, c("rhat", "ess_bulk", "ess_tail")]
+  })
+  d <- do.call(rbind, parts)
+  data.frame(
+    max_rhat = max(d$rhat, na.rm = TRUE),
+    min_ess_bulk = min(d$ess_bulk, na.rm = TRUE),
+    min_ess_tail = min(d$ess_tail, na.rm = TRUE)
+  )
+}
+rbind(independence = diagnostics(fit_ind), approximate = diagnostics(fit_apx))
+```
+
+If a fit misses either threshold, raise `iter` (with `thin` to limit memory) and refit. The
+residual correlations usually mix more slowly than the class shares and profiles, and
+more slowly still as the prior SD grows.
+
+## Reading the results
+
+Classes are ordered by decreasing posterior mean share, so class 1 is the larger class.
+Intervals are equal-tailed 95% credible intervals.
+
+```{r shares}
+post <- summary(fit_apx)
+post$shares
+```
+
+`post$profiles` holds the probability of a response at or above each category. For a
+binary item this is the probability of a 1; for item 7, `at_least = 1` and `at_least = 2`
+give the probabilities of a response of at least 1 and of a 2. Because the data are
+simulated, the estimates can be set beside the true values.
+
+```{r profiles}
+p1 <- subset(post$profiles, at_least == 1)
+data.frame(
+  item = items,
+  class1 = round(p1$mean[p1$class == 1], 3),
+  true1 = round(pnorm(mu[1, ]), 3),
+  class2 = round(p1$mean[p1$class == 2], 3),
+  true2 = round(pnorm(mu[2, ]), 3)
+)
+```
+
+The residual correlation between items 1 and 2 (true value 0.5) and the second cutpoint of
+item 7 (true value 0.85):
+
+```{r correlations}
+subset(post$correlations, item1 == "item1" & item2 == "item2")
+post$thresholds
+```
+
+A prior SD of 0.10 shrinks the correlation estimate toward zero; the prior sensitivity
+check below shows how far.
+
+## Class membership
+
+`class_probs()` gives, for each retained participant, the share of sampled class
+memberships in each class. `fit$rows` maps the rows of this matrix to rows of the input
+data (rows missing every item are dropped). With real data the true classes are unknown;
+here the modal class can be compared with the simulated one.
+
+```{r membership}
+probs <- class_probs(fit_apx)
+modal <- max.col(probs, ties.method = "first")
+table(simulated = z[fit_apx$rows], modal = modal)
+```
+
+## Prior sensitivity
+
+In a simulation study of Bayesian LCA, the prior variance of the residual correlations
+affected the Type I error rate and power for detecting conditional dependence (Lee, Jung
+and Park, 2020). The prior SD may also change the classes themselves: with a wide prior,
+the residual correlations may absorb association that belongs to the class structure.
+Refitting with several prior SDs and comparing the results shows how much the conclusions
+depend on that choice. Signs of absorption are profile probabilities that move as the
+prior widens, relative to the strict independence fit, and a class whose share falls
+toward zero. The fit with a prior SD of 0.20 runs 10,000 post-warmup iterations and keeps
+every second draw, since the residual correlations mix more slowly under a wider prior.
+
+```{r sensitivity}
+fit_005 <- blca(y, k = 2, dependence = dep_approx(0.05),
+                chains = 4, burn_in = 1000, iter = 3000, seed = 942)
+fit_020 <- blca(y, k = 2, dependence = dep_approx(0.20),
+                chains = 4, burn_in = 1000, iter = 10000, thin = 2, seed = 942)
+fits <- list("0 (independence)" = fit_ind, "0.05" = fit_005,
+             "0.10" = fit_apx, "0.20" = fit_020)
+
+profiles_ind <- subset(summary(fit_ind)$profiles, at_least == 1)$mean
+sensitivity <- do.call(rbind, lapply(fits, function(fit) {
+  post <- summary(fit)
+  pair <- subset(post$correlations, item1 == "item1" & item2 == "item2")
+  profiles <- subset(post$profiles, at_least == 1)$mean
+  cbind(
+    data.frame(
+      smallest_share = min(post$shares$mean),
+      max_profile_shift = max(abs(profiles - profiles_ind)),
+      r_item1_item2 = pair$mean
+    ),
+    diagnostics(fit)
+  )
+}))
+round(sensitivity, 3)
+```
+
+`max_profile_shift` is the largest absolute difference, across items and classes, between
+a profile probability and its value under strict independence. When the profiles and the
+class shares stay close across prior SDs, the class structure does not depend on the
+prior; when they move, report results under more than one prior SD. Read each row together
+with its diagnostics: a fit that misses the convergence thresholds needs more iterations
+before its estimates are compared.
+
+## Further reading
+
+The model, priors, sampler, and validation plan are described in the
+[design note](https://github.com/dpletta/blcadep/blob/main/docs/design.md). The
+[validation results](https://github.com/dpletta/blcadep/blob/main/docs/validation-results.md)
+report prior reproduction, simulation-based calibration, parameter recovery across 26
+simulation settings, the prior sensitivity study, and agreement with BayesLCA and poLCA.
+
+## References
+
+Asparouhov T, Muthén B. Using Bayesian priors for more flexible latent class analysis. In:
+*Proceedings of the Joint Statistical Meeting*, Section on Government Statistics.
+2011:4979–4993.
+
+Lee J, Jung K, Park J. Detecting conditional dependence using flexible Bayesian latent
+class analysis. *Frontiers in Psychology*. 2020;11:1987. doi:10.3389/fpsyg.2020.01987
+
+Vehtari A, Gelman A, Simpson D, Carpenter B, Bürkner PC. Rank-normalization, folding, and
+localization: an improved R-hat for assessing convergence of MCMC. *Bayesian Analysis*.
+2021;16(2):667–718. doi:10.1214/20-BA1221

@@ -57,8 +57,11 @@ All core mathematical identities underlying `blcadep` are machine-checked under 
 | null | approx_005 | 1.000 | 1.000 | 0.020 | 0.953 | 0.030 | 0.952 | — | — | 0.000 | 0.966 | 0.899 |
 | null | approx_010 | 0.995 | 0.995 | 0.020 | 0.955 | 0.030 | 0.954 | — | — | 0.006 | 0.966 | 0.898 |
 | null | independence | 0.999 | 0.999 | 0.020 | 0.953 | 0.030 | 0.951 | — | — | 0.000 | 0.966 | 0.900 |
+| *max MCSE* |  | 0.0039 | 0.0039 | 0.0005 | 0.0072 | 0.0002 | 0.0017 | 0.0011 | 0.0081 | 0.0005 | 0.0004 | 0.0011 |
 
 `conv_std` is the share of fits with rank-normalized split R-hat <= 1.05 and bulk ESS >= 200 across all sampled parameters (including 3-category ordinal cutpoints); `conv_core` applies the same thresholds to class shares, `at_least == 1` profile probabilities, and correlations.
+
+The last row of each Stage B and Stage C table is the largest Monte Carlo standard error (MCSE) in its column, shown to one more decimal place than the estimates. A cell's MCSE is the standard deviation of the metric across the cell's replicates divided by the square root of the number of replicates (Morris, White & Crowther, 2019, doi:10.1002/sim.8086). Each row of the method comparison averages 8 cells with separate data seeds, so its MCSE is the square root of the summed squared cell MCSEs, divided by 8. For a 0/1 measure such as convergence, 100 replicates give an MCSE of 0.022 at a rate of 0.95 and 0.050 at a rate of 0.50.
 
 ### Per-Cell Results (Factorial + MAR Sensitivity)
 
@@ -142,6 +145,7 @@ All core mathematical identities underlying `blcadep` are machine-checked under 
 | c26_n500_k2_p8_focal_mar15 | approx_005 | 1.00 | 1.00 | 1.005 | 1047 | 0.016 | 0.96 | 0.028 | 0.95 | 0.063 | 0.16 | 0.000 | 0.981 |
 | c26_n500_k2_p8_focal_mar15 | approx_010 | 0.99 | 0.99 | 1.008 | 851 | 0.016 | 0.96 | 0.028 | 0.95 | 0.167 | 0.61 | 0.002 | 0.982 |
 | c26_n500_k2_p8_focal_mar15 | independence | 1.00 | 1.00 | 1.005 | 1024 | 0.016 | 0.98 | 0.028 | 0.94 | 0.000 | 0.00 | 0.000 | 0.981 |
+| *max MCSE* |  | 0.027 | 0.027 | 0.0008 | 38.1 | 0.0019 | 0.033 | 0.0009 | 0.007 | 0.0038 | 0.034 | 0.0028 | 0.0024 |
 
 ## 5. Stage C: Prior Sensitivity & Class-Absorption Stress Test ($K = 3$ Focal, $R_{\text{sim}} = 50$)
 
@@ -167,4 +171,7 @@ All core mathematical identities underlying `blcadep` are machine-checked under 
 | 1000 | 16 | 0.10 | 114.0 | 1.00 | 0.00 | 0.00 | 0.96 | 0.015 | 0.022 | 0.264 | 1.00 | 0.015 | 0.981 |
 | 1000 | 16 | 0.20 | 39.0 | 1.00 | 0.00 | 0.00 | 0.96 | 0.013 | 0.023 | 0.338 | 1.00 | 0.036 | 0.980 |
 | 1000 | 16 | 0.35 | 22.2 | 0.98 | 0.00 | 0.00 | 0.96 | 0.013 | 0.023 | 0.354 | 1.00 | 0.044 | 0.980 |
+| *max MCSE* |  |  |  | 0.071 | 0.000 | 0.034 | 0.002 | 0.0029 | 0.0015 | 0.0144 | 0.049 | 0.0064 | 0.0033 |
+
+The last row is the largest MCSE in each column (50 replicates per cell; see Section 4).
 

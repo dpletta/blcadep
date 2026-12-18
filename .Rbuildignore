@@ -8,4 +8,5 @@
 ^tools$
 ^pixi\.toml$
 ^pixi\.lock$
-
+^\.github$
+^\.env$
